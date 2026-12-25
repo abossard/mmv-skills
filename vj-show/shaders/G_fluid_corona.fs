@@ -131,11 +131,12 @@ vec3 star(vec2 p, vec2 centre, float radius, float seed, float loops, float from
     float ripple = (noise(up * radius * 26.0 + Beat * 0.35 + seed) - 0.5) * (0.004 + 0.012 * Bass);
     // the waveform all round the limb, in whole mirrored copies, so there is no seam
     vec2 now = hear(folded(angle / TAU, floor(radius * 9.0) + 2.0));
-    float d = len - radius - ripple - now.x * (0.014 + 0.026 * now.y);
+    float wave = now.x * (0.030 + 0.055 * now.y) * min(1.0, radius * 2.0);
+    float d = len - radius - ripple - wave;
     vec3 light = vec3(0.0);
 
     if (d < 0.004) {
-        float r = clamp(len / radius, 0.0, 1.0);
+        float r = clamp(len / (radius + wave * smoothstep(0.88, 1.0, len / radius)), 0.0, 1.0);
         float z = sqrt(max(1.0 - r * r, 0.0));
         // wrap the flat cells on the ball so that they get thin toward the edge
         vec2 s = q / radius / (z + 0.45) * min(radius, 0.75) * mix(16.0, 7.0, ParamB);
@@ -171,7 +172,7 @@ vec3 star(vec2 p, vec2 centre, float radius, float seed, float loops, float from
         float wide = 0.035 + 0.085 * pick;
         float tall = wide * (0.45 + 1.7 * ParamA * tide) * (1.0 - 0.7 * tension);
         float away = mod(angle - at + 3.14159265, TAU) - 3.14159265;
-        vec2 l = vec2(away * radius, len - radius + 0.008);
+        vec2 l = vec2(away * radius, len - radius - wave * exp(-max(d, 0.0) / 0.03) + 0.008);     // the feet ride the limb
         if (abs(l.x) > wide * 1.9 || l.y > tall * 1.9 || l.y < -0.004) continue;
         l.x -= l.y * (pick - 0.5) * 0.9;
         float along = atan(l.y / max(tall, 0.01), l.x / wide);

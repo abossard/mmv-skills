@@ -20,7 +20,7 @@
   ],
   "PASSES": [
     {"TARGET": "ear", "WIDTH": "128", "HEIGHT": "1", "PERSISTENT": true, "FLOAT": true},
-    {"TARGET": "soft", "WIDTH": "256", "HEIGHT": "1", "FLOAT": true},
+    {"TARGET": "soft", "WIDTH": "256", "HEIGHT": "1", "FLOAT": true, "PERSISTENT": true},
     {}
   ]
 }*/
@@ -93,7 +93,8 @@ vec2 hear(float u) {
 // a closed ring of `folds` mirrored copies: turn 0..1 -> u, without a seam
 float folded(float turn, float folds) { return abs(fract(turn * folds) * 2.0 - 1.0); }
 
-// the ear through a cubic B-spline over 14 knots: a surface made from it has no creases. Drawn once into `soft`.
+// the ear through a cubic B-spline over 14 knots: a surface made from it has no creases. Drawn once into
+// `soft`, which follows in a quarter of a second: faster folds flash, and S_Safety then shows its cells.
 vec2 rounded(float u) {
     float x = clamp(u, 0.0, 1.0) * 14.0;
     float i = floor(x);
@@ -132,7 +133,8 @@ vec2 cloth(vec2 p, float variant, float t) {
     q += bend * 0.30 * vec2(sin(q.y * 2.1 + t * 0.7), sin(q.x * 1.6 - t * 0.5));
     q += bend * 0.14 * vec2(sin(q.y * 4.3 - t * 0.6 + 2.0), sin(q.x * 3.7 + t * 0.8));
     float f = mix(3.3, 5.6, ParamA);
-    float phase = (q.y * 0.80 + 0.14 * sin(q.x * 1.3 + t)) * f - t;
+    float wave = soft_hear(0.5 + 0.42 * sin(q.x * 1.3)).x;
+    float phase = (q.y * 0.80 + 0.14 * sin(q.x * 1.3 + t)) * f - t + 0.9 * wave;     // the waveform bends the folds
     float a = 1.0 - sqrt(pow(sin(phase), 2.0) + 0.012);              // narrow crests, broad hollows
     float b = sin((q.y * 1.7 + q.x * 0.65) * f * 0.8 + t * 1.3 + 1.6 * sin(q.x * 1.1));
     float c = sin((q.x * 1.15 - q.y * 0.4) * f * 0.55 - t * 0.6);
@@ -142,8 +144,8 @@ vec2 cloth(vec2 p, float variant, float t) {
     float ring = (from - 0.25 - 1.6 * sqrt(fract(Beat))) / 0.16;           // below the screen when the beat starts
     float great = (from - 0.5 - 2.0 * (1.0 - Drop)) / 0.28;
     h += 0.09 * exp(-ring * ring) * sqrt(sqrt(Kick)) + 0.50 * exp(-great * great) * Drop;
-    // the waveform runs across the folds, and each band of the spectrum swells the cloth at its own distance
-    h += 0.24 * soft_hear(0.5 + 0.42 * sin(q.x * 1.3)).x + 0.11 * soft_hear(from * 0.45).y;
+    // the waveform also lifts the cloth, and each band of the spectrum swells the cloth at its own distance
+    h += 0.24 * wave + 0.11 * soft_hear(from * 0.45).y;
     return vec2(h, phase);
 }
 
@@ -153,7 +155,8 @@ void main() {
         return;
     }
     if (PASSINDEX == 1) {
-        gl_FragColor = vec4(rounded(floor(gl_FragCoord.x) / 255.0), 0.0, 1.0);
+        vec2 before = IMG_NORM_PIXEL(soft, vec2(gl_FragCoord.x / 256.0, 0.5)).rg;
+        gl_FragColor = vec4(mix(before, rounded(floor(gl_FragCoord.x) / 255.0), 1.0 - exp(-clamp(TIMEDELTA, 0.008, 0.1) / 0.25)), 0.0, 1.0);
         return;
     }
     float aspect = RENDERSIZE.x / RENDERSIZE.y;
