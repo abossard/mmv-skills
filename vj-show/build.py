@@ -371,6 +371,14 @@ def open_show(path):
     return level
 
 
+def update_manual():
+    """MANUAL.md follows each build of the show. manual.py needs the packages of .venv."""
+    venv = os.path.join(HERE, "..", ".venv", "bin", "python")
+    python = venv if os.path.exists(venv) else sys.executable
+    if subprocess.run([python, os.path.join(HERE, "manual.py")]).returncode:
+        print("note: MANUAL.md is not up to date")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--size", default="1920x1080", type=m.parse_size)
@@ -398,6 +406,8 @@ def main(argv=None):
     print("wrote %s: %d looks, %dx%d" % (out, len(looks), *a.size))
     if any(level == "error" for level, _ in problems):
         return 1
+    if os.path.abspath(a.looks) == os.path.join(HERE, "looks.json"):     # a test build is not the show
+        update_manual()
     if not a.open:
         return 0
     level = open_show(out)
