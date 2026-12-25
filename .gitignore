@@ -12,3 +12,6 @@ examples/blender-qlc/*.blend*
 # shader gallery: generated catalog, verification, thumbnails and screenshots
 /tools/shader_gallery/out/
 /.work/
+# vj-show generated files and song memory
+vj-show/out/
+vj-show/data/
