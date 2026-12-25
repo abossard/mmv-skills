@@ -170,6 +170,55 @@ def test_the_locked_song_can_be_replaced(replaced, locked):
     assert listener.song == locked
 
 
+def repeated_song():
+    """The same 30 s at 20 s and again 50 s later, half a hop off the frames: a query that starts half a hop off them
+    fits the second place better than the first one, where it comes from."""
+    a, b, c, e = (synthetic_song(seed=seed)[0][:s * d.SR] for seed, s in ((1, 20), (2, 30), (3, 20), (4, 20)))
+    pad = (d.FP_HOP // 2 - (len(b) + len(c))) % d.FP_HOP
+    return np.r_[a, b, c, np.zeros(pad), b, e]
+
+
+@pytest.fixture(scope="module")
+def repeated():
+    song = repeated_song()
+    h, t = d.fingerprint(song)
+    return song, {"x": {"cue": d.make_cue(song), "print": (h, t)}}
+
+
+@pytest.mark.parametrize("played, sure", [                  # played: (second of the song, seconds) one after another
+    ([(8, 36)], True),                  # into the repeated part, from before it
+    ([(22, 26)], False),                # only the repeated part: nothing can tell which of the two
+    ([(25, 40)], True),                 # out of the repeated part
+    ([(92, 30)], True),                 # the same in its second place
+    ([(2, 20), (100, 30)], True),       # the DJ jumps
+])
+def test_a_repeated_part_gives_no_wrong_position(repeated, played, sure):
+    song, library = repeated
+    starts = [int(at * d.SR) // d.FP_HOP * d.FP_HOP + d.FP_HOP // 2 for at, _ in played]
+    audio = np.concatenate([song[i:i + s * d.SR] for i, (_, s) in zip(starts, played)])
+    offset = starts[-1] / d.SR - sum(s for _, s in played[:-1])         # position in the song - time heard
+    listener, block = d.Listener(library), d.SR // 50
+    for i in range(0, len(audio), block):
+        for h in listener.feed(audio[i:i + block]):
+            if not listener.placed:
+                assert not h.cued and h.next_drop is None
+        if len(played) == 1 and listener.placed:
+            assert abs(listener.offset - offset) < 0.5, i / d.SR
+    assert listener.song == "x" and bool(listener.placed) == sure
+    if sure:
+        assert abs(listener.offset - offset) < 0.5
+
+
+@pytest.mark.parametrize("agreeing, found", [(17, False), (60, True)])      # of 350: a reversed copy had 17
+def test_a_weak_match_is_not_the_song(agreeing, found):
+    rng = np.random.default_rng(1)
+    hashes, times = rng.integers(0, 2 ** 31, 5000, np.uint32), np.sort(rng.integers(0, 9000, 5000)).astype(np.uint32)
+    index = d.build_index({"x": (hashes, times)})
+    query = np.r_[hashes[1000:1000 + agreeing], rng.integers(2 ** 31, 2 ** 32, 350 - agreeing, np.uint32)]
+    at = np.r_[times[1000:1000 + agreeing] - times[1000], np.zeros(350 - agreeing, np.uint32)]
+    assert (d.locate(index, query, at) is not None) == found
+
+
 @pytest.mark.parametrize("chapter, press, drop", [(5, "forward", False), (4, "forward", False), (6, "back", False),
                                                   (0, "safe", True)])
 def test_the_light_changes_softly(chapter, press, drop):
@@ -188,7 +237,7 @@ def test_a_restarted_director_does_not_cut(tmp_path, beats, age, restored):
     """beats after a transition to the next chapter started: in its first half, its second half, after it."""
     show = play(play(started(), 4, presses=("forward",)), beats)
     path = tmp_path / "show.json"
-    d.write_json(path, d.saved_state(show, play.beat))
+    d.write_json(path, d.saved_state(show, np.float64(play.beat)))     # the live clock counts in numpy
     os.utime(path, (time.time() - age,) * 2)
     again = d.resume(path, LOOKS)
     assert again.started == restored
@@ -311,17 +360,19 @@ def phrase(text, at=10.0, confidence=0.9):
     return v.Phrase(words, second=words, clarity=0.9)
 
 
-@pytest.mark.parametrize("sung, offset, now, shown", [
-    ("you want me to stay here", 40.0, 14.0, ["stay"]),             # sure words: one of them is the hero
-    ("you want me to stay here", 56.0, 14.0, ["you want me to"]),   # 16 s off: no word that was not heard
-    ("la", 40.0, 14.0, []),                                         # the position alone shows nothing
-    (None, 40.0, 14.0, []),
-    ("one alarm tonight", 40.0, 14.0, []),          # the stored line here says something else
-    ("one alarm tonight", 200.0, 14.0, ["alarm"]),  # no stored line here: the two transcribers prove it
-    ("you want me to stay here", 40.0, 40.0, []),   # too late
+@pytest.mark.parametrize("sung, database, offset, now, shown", [
+    ("you want me to stay here", "", 40.0, 14.0, ["stay"]),             # sure words: one of them is the hero
+    ("you want me to stay here", "", 56.0, 14.0, ["you want me to"]),   # 16 s off: no word that was not heard
+    ("la", "", 40.0, 14.0, []),                                         # the position alone shows nothing
+    (None, "", 40.0, 14.0, []),
+    ("one alarm tonight", "", 40.0, 14.0, []),          # the stored line here says something else
+    ("one alarm tonight", "", 200.0, 14.0, ["alarm"]),  # no stored line here: the two transcribers prove it
+    ("you want me to stay here", "", 40.0, 40.0, []),   # too late
+    ("one alarm tonight", "two alarms", None, 14.0, ["alarm"]),     # position not sure: only what was heard
 ])
-def test_stored_words_need_to_be_heard(sung, offset, now, shown):
-    stub = Stub(*[phrase(sung)] if sung else [], now=now)
+def test_stored_words_need_to_be_heard(sung, database, offset, now, shown):
+    lyric = phrase(database).words
+    stub = Stub(*[d.replace(phrase(sung), lyric=lyric)] if sung else [], now=now)
     show = d.Words(stub, v.Curator(log_file=None), stub)
     show.lines = d.stored_lines({"lyrics": [(50.0, "you want me to stay here"), (66.0, "you want me to go now")]})
     assert show.tick(v.ShowState(), 1.0, 120, offset, DT) == (1.0, 2)

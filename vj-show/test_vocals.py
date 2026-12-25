@@ -110,25 +110,33 @@ class Live(unittest.TestCase):
             self.assertLess(time.monotonic() - began, 1)
             release.set()
 
-    def test_a_failed_phrase_does_not_end_the_words(self):
+    def test_a_failure_is_said_and_ends_no_more_than_it_must(self):
         class Pipeline:
             others, song = [], None
 
-            def __init__(self, *args):
-                pass
+            def __init__(self, names, *args):
+                if names == ["missing"]:
+                    raise FileNotFoundError("model missing")
 
             def __call__(self, start, *args):
                 if start == 0:
                     raise RuntimeError("the reply broke off")
                 return SURE
 
-        phrases, events = queue.Queue(), queue.Queue()
-        for start in (0, 5):
-            phrases.put((start, None, 1.0, v.RATE))
-        with mock.patch.object(v, "Pipeline", Pipeline), mock.patch.object(v, "Finder", mock.MagicMock()):
-            threading.Thread(target=v._transcribe, args=(phrases, queue.Queue(), events, [v.ACTIVE], "en", False),
-                             daemon=True).start()
-            self.assertEqual(events.get(timeout=5), ("phrase", SURE))
+        for name, said, events_left in ((v.ACTIVE, "a phrase was lost", [("phrase", SURE)]),
+                                        ("missing", "a model cannot load", [])):
+            phrases, events = queue.Queue(), queue.Queue()
+            for start in (0, 5):
+                phrases.put((start, None, 1.0, v.RATE))
+            with self.subTest(name), mock.patch.object(v, "Pipeline", Pipeline), \
+                    mock.patch.object(v, "Finder", mock.MagicMock()), mock.patch("builtins.print") as printed:
+                thread = threading.Thread(target=v._transcribe, args=(phrases, queue.Queue(), events, [name], "en", False),
+                                          daemon=True)
+                thread.start()
+                self.assertEqual([events.get(timeout=5) for _ in events_left], events_left)
+                thread.join(0.5)
+                self.assertIn(said, printed.call_args[0][0])
+                self.assertEqual(thread.is_alive(), bool(events_left))
 
     def test_a_dead_transcriber_is_reported_once_and_does_not_block_the_exit(self):
         script = (

@@ -1,15 +1,23 @@
-"""The measures of verify.py and their negative controls, on made-up signals. No Magic, no audio device.
+"""The measures of verification/ and their negative controls, on made-up signals, and the frozen copy. No Magic,
+no audio device.
 
     .venv/bin/python -m unittest discover -s vj-show -p test_verify.py
 """
+import json
 import os
+import re
 import sys
+import tempfile
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import verify as v  # noqa: E402
+from verification import HERE, REPO, gates_show, snapshot  # noqa: E402
+from verification import measures as v  # noqa: E402
 
 RNG = np.random.default_rng(1)
 T = np.arange(600) / 30                                                  # 20 s
@@ -48,6 +56,12 @@ class Measures(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(bool(v.jumps(frames).max() > v.JUMP), jumps)
 
+    def test_soft_pairs_add_pairs_whose_cut_stands_out(self):
+        means = [np.full((v.H, v.W, 3), x) for x in (0.0, 1.0, 0.1, 0.9, 0.2, 0.8, 0.45, 0.55)]
+        pairs = v.soft_pairs(means, [0.5] * 6 + [0.0] * 2)
+        self.assertEqual({frozenset(p) for p in pairs[:3]}, {frozenset(p) for p in v.far_pairs(means)})
+        self.assertEqual(set(pairs[3]), {6, 7})                          # calm looks: a small step shows
+
     def test_picture_ok(self):
         black, flat = np.zeros((270, 480, 3), np.uint8), np.full((270, 480, 3), 128, np.uint8)
         line = black.copy()
@@ -84,6 +98,59 @@ class Measures(unittest.TestCase):
         lines, share = v.retime(lyrics, intro)
         self.assertEqual((lines[0][0], share), (31.0, 1.0))
         self.assertEqual(v.retime(lyrics, other), ([], 0.0))
+
+
+class Stage:
+    """Gate 5's view of Magic: looks are flat pictures; `busy` ones jump by themselves, `jumping` wipes step."""
+
+    def __init__(self, busy=(), jumping=False):
+        self.driver, self.busy, self.jumping = SimpleNamespace(values={}), busy, jumping
+
+    def show(self, settle=1.0, **values):
+        self.driver.values.update(values)
+
+    def watch(self, seconds, each=None):
+        small = []
+        for i, t in enumerate(np.arange(0, seconds, 1 / 30)):
+            if each:
+                each(t)
+            a, b, x = (self.driver.values[k] for k in ("deckA", "deckB", "xfade"))
+            if self.jumping and self.driver.values["mode"] == 1:
+                x = float(x > 0.5)
+            mix = a / 20 * (1 - x) + b / 20 * x
+            small.append(np.full((v.H, v.W, 3), mix + (0.5 if a in self.busy and i % 2 else 0)))
+        return SimpleNamespace(small=np.array(small), t=np.arange(len(small)) / 30)
+
+
+class SoftChanges(unittest.TestCase):
+    def test_gate5_proves_only_on_pairs_that_show_a_cut(self):
+        names = [str(n) for n in range(10)]
+        cases = {"calm looks": (Stage(), "PASS", 0), "one busy look": (Stage(busy=[9]), "PASS", 1),
+                 "all busy": (Stage(busy=range(10)), "NOT PROVEN", 5), "a wipe steps": (Stage(jumping=True), "FAIL", 0)}
+        for name, (stage, status, blind) in cases.items():
+            ctx = {"looks": names, "means": [np.full((v.H, v.W, 3), n / 20) for n in range(10)],
+                   "motion": [0.5 if n in stage.busy else 0.0 for n in range(10)]}
+            with self.subTest(name), mock.patch.object(v.os, "getloadavg", lambda: (1.0, 1.0, 1.0)):
+                got, numbers = gates_show.gate5(stage, ctx)
+                self.assertEqual((got, len(numbers["pairs_that_cannot_detect_a_cut"])), (status, blind))
+
+
+class FrozenCopy(unittest.TestCase):
+    def test_every_referenced_file_is_in_the_copy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp).resolve()
+            copy = snapshot.freeze(REPO, dest)
+            refs = re.findall(r'"([^"]+\.fs)"', (copy / "looks.json").read_text())
+            if (copy / "out" / "Show.magic").exists():
+                refs += [n.get("isfFilename") for n in snapshot.m.read(str(copy / "out" / "Show.magic")).iter("Node")
+                         if n.get("isfFilename")]
+            missing = set(json.loads((dest / "missing.json").read_text()))
+            for ref in refs:
+                path = Path(os.path.normpath(copy / ref))
+                with self.subTest(ref=ref):
+                    self.assertTrue(path.is_relative_to(dest))
+                    self.assertTrue(path.exists() or str(REPO / path.relative_to(dest)) in missing)
+            self.assertEqual((copy / "build.py").read_bytes(), (HERE / "build.py").read_bytes())
 
 
 class Verdicts(unittest.TestCase):

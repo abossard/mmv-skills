@@ -31,7 +31,7 @@ import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from collections import deque
+from collections import Counter, deque
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
@@ -476,6 +476,11 @@ def cue_drops(cue):
 FP_WIN, FP_HOP = 2048, 512
 FP_PEAKS, FP_FAN = 12, 4    # peaks kept per second, later peaks each one is paired with
 T_BITS = 17                 # a posting is song number << T_BITS | frame: 32768 songs of 50 minutes
+MATCH_SHARE = 0.08          # of the query's hashes; measured: the song 0.2 to 0.9, a reversed copy of it up to 0.05
+NEAR = 4                    # frames by which two matches of one place may differ
+PIECE_S = 4                 # s of audio in one piece of position evidence; a new piece every 2 s
+PIECES, GONE, LEAD = 30, 3, 3       # pieces kept; misses that end a position; lead that makes a position sure
+PLACE_SHARE, PLACE_VOTES = 0.55, 8  # a piece fits every place with this share of its best votes, and this many
 
 
 def fingerprint(x):
@@ -549,22 +554,52 @@ def matches(index, hashes, times):
     return songs, keys >> 32, (keys & 0xffffffff) - (1 << 30), votes
 
 
-def locate(index, hashes, times, expected=None):
-    """(song, seconds into the song where the query starts, votes) or None. `expected` = (song or None,
-    seconds) wins against equally good positions: a repeated loop does not make the position jump."""
+def locate(index, hashes, times):
+    """(song, seconds into the song where the query starts, votes) or None. In a song with repeated parts the
+    seconds are one of several places; `agreed` tells which."""
     songs, number, frame, votes = matches(index, hashes, times)
     if not len(votes):
         return None
     best = int(np.argmax(votes))
-    song = songs[number[best]]
     rival = votes[number != number[best]].max(initial=0)
-    if votes[best] < max(15, 0.02 * len(hashes)) or votes[best] < 2 * rival:
+    if votes[best] < max(15, MATCH_SHARE * len(hashes)) or votes[best] < 2 * rival:
         return None
-    if expected and expected[0] in (None, song):
-        close = np.flatnonzero((number == number[best]) & (np.abs(frame - round(expected[1] * SR / FP_HOP)) <= 4))
-        if len(close) and votes[close].max() >= 0.6 * votes[best]:
-            best = int(close[np.argmax(votes[close])])
-    return song, int(frame[best]) * FP_HOP / SR, int(votes[best])
+    return songs[number[best]], int(frame[best]) * FP_HOP / SR, int(votes[best])
+
+
+def places(index, song, piece):
+    """{frame of the song at which the piece may start: votes}. The piece is tried at several shifts inside one
+    hop, so that no repetition wins only because it lies better on the frames."""
+    found = {}
+    for shift in range(0, FP_HOP, FP_HOP // 4):
+        songs, number, frame, votes = matches(index, *fingerprint(piece[shift:]))
+        mine = np.array([k == song for k in songs], bool)[number]
+        for f, v in zip(frame[mine].tolist(), votes[mine].tolist()):
+            found[f] = max(v, found.get(f, 0))
+    least = max(PLACE_VOTES, PLACE_SHARE * max(found.values(), default=0))
+    return {f: v for f, v in found.items() if v >= least}
+
+
+def agreed(pieces):
+    """(position, sure) from the places of successive pieces, or None. A place is a frame of the song minus the
+    time of the piece in the recording. A repeated part puts a piece at several places; the true one stays."""
+    held, votes = Counter(), Counter()
+    for piece in pieces:
+        held.update({f + d for f in piece for d in range(-NEAR, NEAR + 1)})
+        votes.update(piece)
+    if not held:
+        return None
+    best = max(held, key=lambda f: (held[f], votes[f]))
+    rival = max((n for f, n in held.items() if abs(f - best) > 2 * NEAR), default=0)
+    return best, held[best] - rival >= LEAD
+
+
+def add_piece(pieces, piece):
+    """The last PIECES pieces. A position that the GONE newest all miss is over (a jump): the older ones go."""
+    old, pieces = agreed(pieces), (*pieces, piece)[-PIECES:]
+    if old and all(abs(f - old[0]) > NEAR for p in pieces[-GONE:] for f in p):
+        return pieces[-GONE:]
+    return pieces
 
 
 def duplicates(library, prints):
@@ -624,11 +659,17 @@ class Listener:
         self.tracker, self.rows = Tracker(self.clock), 0
         self.votes, self.bar, self.finished = np.zeros(4), [], []
         self.song, self.offset, self.seen, self.fails, self.part = None, 0.0, None, 0, "silence"
+        self.pieces, self.sure = (), False      # position evidence in the locked song
         self.last_bar, self.followed = None, None       # followed = (song, cue beat) of the row before
         self._reset(np.zeros(0))
 
     def _reset(self, audio):
         self.audio, self.length, self.marks = [audio], len(audio), []
+
+    @property
+    def placed(self):
+        """The known song if its position is sure, else None: only then do its cue and stored words count."""
+        return self.song if self.sure else None
 
     def tail(self, seconds):
         """The last seconds of the recording."""
@@ -649,6 +690,7 @@ class Listener:
             self.finished.append((audio[:keep], [m for m in self.marks if m * SR < keep], partial))
         self._reset(audio[keep:])
         self.song, self.seen, self.fails = None, None, 0
+        self.pieces, self.sure = (), False
 
     def adopt(self, key, entry, replaced=None):
         """A learned song joins the library, also while the entry that it replaces plays."""
@@ -656,30 +698,30 @@ class Listener:
         self.library[key] = entry
         self.index = index_of(self.library)
         if self.song and self.song not in self.library:
-            self.song, self.seen = None, None
+            self.song, self.seen, self.sure = None, None, False
 
     def _cue_now(self):
-        cue = self.library[self.song]["cue"]
+        cue = self.library[self.placed]["cue"]
         return cue, cue_beat(cue, self.length / SR + self.offset)
 
     def mark(self):
         """A drop by ear, at the current beat. Returns the song id whose cue changed."""
-        if self.song:
+        if self.placed:
             cue, beat = self._cue_now()
             cue["marks"] = sorted(set(cue["marks"]) | {round(beat / 4) * 4})
         else:
             self.marks.append(self.length / SR)
-        return self.song
+        return self.placed
 
     def beat_one(self):
         """The nearest beat is beat one. Returns the song id whose cue changed."""
-        if self.song:
+        if self.placed:
             cue, beat = self._cue_now()
             cue["first"] += wrap(round(beat), 4) * 60 / cue["bpm"]
         else:
             self.clock.error += wrap(-round(self.clock.beat + self.clock.error), 4)
             self.votes = np.array([10.0, 0, 0, 0])
-        return self.song
+        return self.placed
 
     def octave(self, factor):
         self.tracker.octave *= factor
@@ -690,14 +732,13 @@ class Listener:
         if len(window) < 8 * SR or np.sqrt((window[-2 * SR:] ** 2).mean()) < SILENCE:
             return None
         start = (self.length - len(window)) / SR
-        # not locked yet: expect a song that began where this recording began
-        found = locate(self.index, *fingerprint(window), (self.song, start + (self.offset if self.song else 0)))
+        found = locate(self.index, *fingerprint(window))
         if not found:
             if self.song:
                 cue = self.library[self.song]["cue"]
                 over = self.length / SR + self.offset - cue["seconds"]     # seconds past the recorded song
                 if over > 0 and cue.get("partial"):
-                    self.song, self.seen = None, None   # keep recording and save the longer version
+                    self.song, self.seen, self.sure = None, None, False    # keep recording: save the longer one
                     return None
                 if over > 0 and self.fails >= 3:        # the song is over: the next one starts here
                     self.end_song(self.length - int(over * SR))
@@ -709,18 +750,38 @@ class Listener:
             return None
         song, at, _ = found
         offset = at - start
-        confirmed = self.seen and self.seen[0] == song and abs(self.seen[1] - offset) < 0.2
+        # a new song needs the same place twice; the position in the locked one comes from its pieces
+        confirmed = self.seen and self.seen[0] == song and (song == self.song or abs(self.seen[1] - offset) < 0.2)
         self.seen, self.fails = (song, offset), 0
-        if not confirmed or (song == self.song and abs(offset - self.offset) < 0.2):
+        if not confirmed:
             return None
         new = song != self.song
+        pieces = self._pieces(song, window)
+        if not (position := agreed(pieces)):
+            return None
+        offset, sure = position[0] * FP_HOP / SR, position[1]
         if new:
             started = int((-offset) * SR) if offset < 0 else 0      # where this song began in the recording
-            self.end_song(started if started > 10 * SR else 0)
-            offset += started / SR if started > 10 * SR else 0
+            cut = started if started > 10 * SR else 0
+            self.end_song(cut)
+            offset += cut / SR
+            pieces = tuple({f + round(cut / FP_HOP): v for f, v in p.items()} for p in pieces)
             self.song, self.seen = song, (song, offset)
-        self.offset = offset
+        if new or abs(offset - self.offset) >= 0.2:
+            self.offset = offset
+        self.pieces, self.sure = pieces, sure
         return "song" if new else None
+
+    def _pieces(self, song, window):
+        """The position evidence with what the window adds: all its pieces for a new song, else the newest."""
+        size = PIECE_S * SR
+        pieces, backs = ((), range(0, len(window) - size + 1, 2 * SR)) if song != self.song else (self.pieces, (0,))
+        for back in reversed(backs):
+            end = len(window) - back
+            if found := places(self.index, song, window[end - size:end]):
+                start = round((self.length - back - size) / FP_HOP)
+                pieces = add_piece(pieces, {f - start: v for f, v in found.items()})
+        return pieces
 
     def feed(self, x):
         out = []
@@ -735,7 +796,7 @@ class Listener:
             if self.parts.part != "silence":            # silence is not part of a song
                 self.audio.append(chunk.astype(np.float32))
                 self.length += len(chunk)
-            cue = self.library[self.song]["cue"] if self.song else None
+            cue = self.library[self.placed]["cue"] if self.placed else None     # not sure: as an unknown song
             cued, next_drop, followed = False, None, None
             if live == "silence":
                 self.end_song(self.length - int(1.5 * SR))
@@ -1004,7 +1065,7 @@ def outputs(show, heard, faders):
 def saved_state(show, beat):
     """What Magic shows now. A restarted director starts from it, so that a restart is no cut."""
     return {"chapter": show.chapter, "palette_i": show.palette_i, "palette": show.palette, "decks": show.decks,
-            "variants": show.variants, "on_b": xfade(show, beat) >= 0.5}
+            "variants": show.variants, "on_b": bool(xfade(show, beat) >= 0.5)}
 
 
 def leds(show, beat):
@@ -1397,13 +1458,15 @@ class Words:
             self.curator.fewer_words()
 
     def tick(self, state, beat, bpm, offset, dt):
-        """(level, mode) of the text now. offset = position in the song - stream time."""
+        """(level, mode) of the text now. offset = position in the song - stream time, None while the position in a
+        known song is not sure: then no database word counts."""
         heard = self.vocals.poll()
         for phrase in heard.phrases:
             with self.guard():                  # one phrase fails alone: the text on screen stays
                 if phrase.words and heard.now - phrase.words[-1].end > self.curator.rules["proof"]["max_age_seconds"]:
                     continue                    # late words belong to another moment
-                phrase = heard_in(phrase, self.lines, offset, self.curator.rules["proof"]["lyrics_min_run"])
+                phrase = (replace(phrase, lyric=()) if offset is None else
+                          heard_in(phrase, self.lines, offset, self.curator.rules["proof"]["lyrics_min_run"]))
                 if item := self.curator.consider(phrase, state):
                     self.screen.say(item.text, item.role, item.hold, loud=item.brightness, bpm=bpm)
                     print(f"words: {item.role}, {len(item.text)} characters, proof {item.proof}", flush=True)
@@ -1686,7 +1749,8 @@ def run(seconds=None, network=True, size=(1920, 1080)):
                         if hinted:
                             words.vocals.hint(*hinted)
                     state = vocals.ShowState(CHAPTERS[show.chapter].name, values["tension"], values["drop"])
-                    offset = listener.length / SR + listener.offset - now.t
+                    unsure = listener.song and not listener.placed
+                    offset = None if unsure else listener.length / SR + listener.offset - now.t
                     level, mode = words.tick(state, ahead.beat, now.bpm, offset, now.t - before_t)
                     values.update(words=fader * level, wordMode=mode)
             before_t = now.t

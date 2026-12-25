@@ -941,7 +941,11 @@ def prepare(folder: Path, limit: int | None, language: str):
 def _transcribe(phrases: queue.Queue, hints: queue.Queue, events, names: list[str], language: str, online: bool):
     finder = Finder(online=online)
     finder.background()
-    pipeline, song = Pipeline(names, VERIFY, language, finder), None
+    try:
+        pipeline, song = Pipeline(names, VERIFY, language, finder), None
+    except Exception as error:          # the show goes on without words
+        print(f"vocals: no words, a model cannot load: {type(error).__name__}: {error}", flush=True)
+        return
     while True:
         start, samples, presence, rate = phrases.get()
         try:
