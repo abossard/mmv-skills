@@ -1,6 +1,6 @@
 /*{
   "ISFVSN": "2.0",
-  "DESCRIPTION": "Field: giant folds of satin lit by two coloured lamps, rolling outward like a long breath out. Variant: 0 diagonal silk, 1 tide from below, 2 slow whirlpool, 3 poured marble. ParamA number of folds, ParamB fine threads on the cloth. Beat: the folds roll, the lamps circle. Kick: a swell runs out through the cloth. Snare: the hairs of light on the crests flare. Hat: glints on the crests. Bass: the folds bend more. Energy: sheen. Tension: the cloth is drawn tight to the middle. Drop: it lets go, one great wave.",
+  "DESCRIPTION": "Field: giant folds of satin lit by two coloured lamps, rolling outward like a long breath out. Variant: 0 diagonal silk, 1 tide from below, 2 slow whirlpool, 3 poured marble. ParamA number of folds, ParamB fine threads on the cloth. Beat: the folds roll, the lamps circle. Kick: a swell runs out through the cloth. Snare: the hairs of light on the crests flare. Hat: glints on the crests. Bass: the folds bend more. Energy: sheen. Tension: the cloth is drawn tight to the middle. Drop: it lets go, one great wave. Wave: runs across the folds. Spectrum: swells the cloth, bass below, treble above.",
   "CREDIT": "mmv-skills",
   "CATEGORIES": ["field"],
   "INPUTS": [
@@ -14,13 +14,97 @@
     {"NAME": "Drop", "TYPE": "float", "DEFAULT": 0, "MIN": 0, "MAX": 1},
     {"NAME": "ParamA", "TYPE": "float", "DEFAULT": 0.5, "MIN": 0, "MAX": 1},
     {"NAME": "ParamB", "TYPE": "float", "DEFAULT": 0.5, "MIN": 0, "MAX": 1},
-    {"NAME": "Variant", "TYPE": "float", "DEFAULT": 0, "MIN": 0, "MAX": 3}
+    {"NAME": "Variant", "TYPE": "float", "DEFAULT": 0, "MIN": 0, "MAX": 3},
+    {"NAME": "inputWave", "TYPE": "audio"},
+    {"NAME": "inputFFT", "TYPE": "audioFFT"}
+  ],
+  "PASSES": [
+    {"TARGET": "ear", "WIDTH": "128", "HEIGHT": "1", "PERSISTENT": true, "FLOAT": true},
+    {"TARGET": "soft", "WIDTH": "256", "HEIGHT": "1", "FLOAT": true},
+    {}
   ]
 }*/
 
 // Output is three light amounts: r main, g accent, b white. All lengths are in screen heights.
 
 #define TAU 6.2831853
+
+// The ear: what the sound looks like now, 128 texels. r is the waveform -1..1, locked to its last shape and
+// eased, so that a tone stands still. g is the spectrum 0..1, 44 Hz to 5 kHz on a log scale. Each is gained to its
+// own recent peak, which b and a keep. Without a sound source all of it stays 0.
+#define EARS 128.0
+
+float raw_wave(float t) { return IMG_NORM_PIXEL(inputWave, vec2(t, 0.5)).r; }
+
+// the waveform from `at`, without its finest ripples
+float soft_wave(float at) {
+    float sum = 0.0;
+    for (int i = -4; i <= 4; i++) sum += (5.0 - abs(float(i))) * raw_wave(at + float(i) * 0.007);
+    return sum / 25.0;
+}
+
+float raw_tone(float u) {
+    return IMG_NORM_PIXEL(inputFFT, vec2(0.002 * pow(125.0, clamp(u, 0.0, 1.0)), 0.5)).r * (0.6 + 3.0 * u * u);
+}
+
+vec4 listen(float u) {
+    float mean = 0.0;
+    for (int i = 0; i < 32; i++) mean += raw_wave((float(i) + 0.5) / 32.0);
+    mean /= 32.0;
+    float peak = 0.0, top = 0.0;
+    for (int i = 0; i < 20; i++) {
+        peak = max(peak, abs(soft_wave(0.03 + 0.94 * float(i) / 19.0) - mean));
+        top = max(top, raw_tone((float(i) + 0.5) / 20.0));
+    }
+    // the window starts where it looks most like the shape so far, so that a tone stands still
+    float start = 0.0, best = -1000.0;
+    for (int i = 0; i < 24; i++) {
+        float from = float(i) * 0.016;
+        float match = 0.0;
+        for (int k = 0; k < 10; k++) {
+            float w = (float(k) + 0.5) / 10.0;
+            match += (raw_wave(from + 0.03 + w * 0.55) - mean) * IMG_NORM_PIXEL(ear, vec2(w, 0.5)).r;
+        }
+        if (match > best) {
+            best = match;
+            start = from;
+        }
+    }
+    float shape = soft_wave(start + 0.03 + u * 0.55) - mean;
+    float tone = 0.25 * raw_tone(u - 0.012) + 0.5 * raw_tone(u) + 0.25 * raw_tone(u + 0.012);
+
+    vec4 old = IMG_NORM_PIXEL(ear, vec2(u, 0.5));
+    float dt = clamp(TIMEDELTA, 0.008, 0.1);
+    float loud = max(max(top, 0.08), old.b * exp(-dt / 4.0));
+    float gain = max(max(peak, 0.02), old.a * exp(-dt / 4.0));
+    float level = sqrt(clamp(tone / loud, 0.0, 1.0));
+    return vec4(mix(old.r, clamp(0.8 * shape / gain, -1.0, 1.0), 1.0 - exp(-dt / 0.06)),
+                mix(old.g, level, 1.0 - exp(-dt / (level > old.g ? 0.07 : 0.25))), loud, gain);
+}
+
+// the ear at u 0..1, even between its texels: x waveform, y spectrum
+vec2 hear(float u) {
+    float x = clamp(u, 0.0, 1.0) * (EARS - 1.0);
+    float i = floor(x);
+    return mix(IMG_NORM_PIXEL(ear, vec2((i + 0.5) / EARS, 0.5)), IMG_NORM_PIXEL(ear, vec2((i + 1.5) / EARS, 0.5)),
+               x - i).rg;
+}
+
+// a closed ring of `folds` mirrored copies: turn 0..1 -> u, without a seam
+float folded(float turn, float folds) { return abs(fract(turn * folds) * 2.0 - 1.0); }
+
+// the ear through a cubic B-spline over 14 knots: a surface made from it has no creases. Drawn once into `soft`.
+vec2 rounded(float u) {
+    float x = clamp(u, 0.0, 1.0) * 14.0;
+    float i = floor(x);
+    float t = x - i;
+    float s = 1.0 - t;
+    return (s * s * s * hear((i - 1.0) / 14.0) + (3.0 * t * t * t - 6.0 * t * t + 4.0) * hear(i / 14.0)
+        + (-3.0 * t * t * t + 3.0 * t * t + 3.0 * t + 1.0) * hear((i + 1.0) / 14.0)
+        + t * t * t * hear((i + 2.0) / 14.0)) / 6.0;
+}
+
+vec2 soft_hear(float u) { return IMG_NORM_PIXEL(soft, vec2((clamp(u, 0.0, 1.0) * 255.0 + 0.5) / 256.0, 0.5)).rg; }
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
@@ -58,10 +142,20 @@ vec2 cloth(vec2 p, float variant, float t) {
     float ring = (from - 0.25 - 1.6 * sqrt(fract(Beat))) / 0.16;           // below the screen when the beat starts
     float great = (from - 0.5 - 2.0 * (1.0 - Drop)) / 0.28;
     h += 0.09 * exp(-ring * ring) * sqrt(sqrt(Kick)) + 0.50 * exp(-great * great) * Drop;
+    // the waveform runs across the folds, and each band of the spectrum swells the cloth at its own distance
+    h += 0.24 * soft_hear(0.5 + 0.42 * sin(q.x * 1.3)).x + 0.11 * soft_hear(from * 0.45).y;
     return vec2(h, phase);
 }
 
 void main() {
+    if (PASSINDEX == 0) {
+        gl_FragColor = listen(gl_FragCoord.x / EARS);
+        return;
+    }
+    if (PASSINDEX == 1) {
+        gl_FragColor = vec4(rounded(floor(gl_FragCoord.x) / 255.0), 0.0, 1.0);
+        return;
+    }
     float aspect = RENDERSIZE.x / RENDERSIZE.y;
     float px = 1.0 / RENDERSIZE.y;
     float variant = floor(Variant + 0.5);

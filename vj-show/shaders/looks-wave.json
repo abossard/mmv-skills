@@ -1,0 +1,6 @@
+[
+  {"id": "terrain_echo", "family": "terrain", "file": "shaders/G_terrain_echo.fs", "chapters": ["Horizon", "Afterglow"], "cost_ms": 3.5, "note": "The sound of the last twelve beats as a land, the live waveform at the front. Variants: massif, canyon, broad sheet, land and sky."},
+  {"id": "tunnel_throat", "family": "tunnel", "file": "shaders/G_tunnel_throat.fs", "chapters": ["Descent", "Overload"], "cost_ms": 2.8, "note": "Rings shaped by the waveform travel into depth. Variants: two halves, three lobes, flower of seven, square shaft."},
+  {"id": "ribbon_aurora", "family": "ribbon", "file": "shaders/G_ribbon_aurora.fs", "chapters": ["Organism", "Horizon", "Afterglow"], "cost_ms": 1.6, "note": "Curtains of light with the waveform as their hem. Variants: three in depth, one great curtain, over water, crown."},
+  {"id": "optic_pool", "family": "optic", "file": "shaders/G_optic_pool.fs", "chapters": ["Arrival", "Descent"], "cost_ms": 4.1, "note": "A black pool where the sound leaves rings. Variants: one source, two, three, seen from above."}
+]

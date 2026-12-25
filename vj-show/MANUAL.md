@@ -2,29 +2,38 @@
 
 <!-- vj-show/manual.py writes this file. Change manual.py, not this file. -->
 
-**Magic** draws the picture. The **director** listens to the music and decides what Magic shows. The **MIDI Mix** is your controller.
+**Magic** draws the picture. The **director** listens to the music and decides what Magic shows. The **MIDI Mix** is your controller, if you have one.
 
 All of it in pictures, with a cue card to print: [docs/vj-show/index.html](../docs/vj-show/index.html).
 
 ## Start
 
-You need: a Mac, Magic, BlackHole 2ch, uv, ffmpeg. Type each command in a terminal, in the mmv-skills folder.
+You need: a Mac, Magic and Homebrew. `vj-show/show` installs the rest. Type each command in a terminal, in the mmv-skills folder.
 
-1. **Install one time.** Run `vj-show/setup.sh install`.
-2. **Connect and play music.** Connect the MIDI Mix with its cable. In Audio MIDI Setup, make a Multi-Output Device with your speakers and BlackHole 2ch. Select it as the sound output. Play music.
-3. **Check.** Run `vj-show/setup.sh doctor`. Each `FAIL` line tells you the fix.
-4. **Open the show.** Run `.venv/bin/python vj-show/build.py --open`. This builds the show, opens it in Magic and restarts the audio output of Magic. The terminal needs the macOS Accessibility permission. Last line `Magic hears level ...`: good. `Magic hears nothing`: restart the audio output. `port 8001 is in use`: the director runs already, so the level is not checked.
-5. **Put the picture on the projector.** Use an extended desktop, not mirror. In Magic, push **Command+F** until the picture is on the projector. Do not close the Editor window: that stops Magic.
-6. **Start the director.** Run `.venv/bin/python vj-show/director.py run`. Stop it with Control+C.
+1. **Connect and play music.** In Audio MIDI Setup, make a Multi-Output Device with your speakers and BlackHole 2ch. Select it as the sound output. Play music. If you have a MIDI Mix, connect it with its cable.
+2. **Start the show.** Run `vj-show/show`. It installs what is missing, checks the Mac, builds the show, opens it in Magic, restarts the audio output of Magic and starts the director. The first run needs the network and takes some minutes. A `FAIL` line tells you the fix. The terminal needs the macOS Accessibility permission. `Magic hears level ...`: good. `Magic hears nothing`: restart the audio output. Stop the director with Control+C.
+3. **Put the picture on the projector.** Use an extended desktop, not mirror. In Magic, push **Command+F** until the picture is on the projector. Do not close the Editor window: that stops Magic.
 
 To end: pull the master fader down. Push Control+C. Stop Magic.
+
+## Options
+
+| `vj-show/show` and | Adds |
+| --- | --- |
+| `--library` | Keeps the songs that it hears, and knows the songs of `.venv/bin/python vj-show/director.py index <music folder>`: position, drops, stored words, emotion. |
+| `--online` | Song names (Shazam) and lyrics from the network. It sends sound and heard lines. |
+| `--small-models` | Words from the small models on the CPU, for a Mac that the large model loads too much. |
+| `--language en` | The language of the singing. Without it, it is detected. |
+| `--midi-map vj-show/data/midimix.json` | The MIDI map that `.venv/bin/python vj-show/director.py learn` made. |
+| `--size 1280x720` | Render size. Default: 1920x1080. |
+| `--dry-run` | Installs, checks and builds, then says what it found. Magic is not opened. |
 
 ## What plays now
 
 - **Chapter:** The SOLO light that is on.
 - **Look:** The last change line, `decks (12, 3) A dissolve`: the letter is the old side, so 3 is the new look. With no `dissolve` or `wipe` at the end (hard cut), the number at the letter is the look.
-- **Song:** The status line, each 5 seconds: `song <code>` for a known song, `song -` for an unknown song.
-- **Song name:** A name shows only as `name: artist - title`, after an online search.
+- **Song:** The status line, each 5 seconds: `song <code>` for a known song (only with `--library`), else `song -`.
+- **Song name:** Only with `--online`: `name: artist - title`, after a search.
 
 ```
   42.1s  124.0 BPM  drop      drop      chapter Blueprint  decks (12, 3) A dissolve
@@ -57,7 +66,7 @@ Chapter lights (SOLO 1 to 7): The light that is on shows the chapter. A push doe
 
 ## Emotions
 
-The show takes the emotion from the lyrics of a known song. To choose one: push **EMOTION PAGE**, then push a button of this table. Push it again to go back to automatic.
+With `--library`, the show takes the emotion from the lyrics of a known song. To choose one: push **EMOTION PAGE**, then push a button of this table. Push it again to go back to automatic.
 
 | Button | SOLO 1 | SOLO 2 | SOLO 3 | SOLO 4 | SOLO 5 | SOLO 6 | SOLO 7 | SOLO 8 | AUTO | NO EMOTION |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -68,8 +77,8 @@ The show takes the emotion from the lyrics of a known song. To choose one: push 
 | Problem | Do this |
 | --- | --- |
 | The picture must go away now | Push **BLACK**. Or pull the **master fader** down. |
-| The picture is too wild | Push **SAFE**. Goes to the calm look 29 (void_fold_wheel) in 4 beats. If a change runs, it starts after that change. |
+| The picture is too wild | Push **SAFE**. Goes to the calm look 0 (void_horizon) in 4 beats. If a change runs, it starts after that change. |
 | This look must stay | Push **HOLD**. |
-| The director stopped or does strange things | Push **Control+C** in its terminal. Pull the **master fader** down first if the picture must stay dark: BLACK ends and the brightness goes to 100 %. The look stays. Then run `.venv/bin/python vj-show/director.py run`. |
+| The director stopped or does strange things | Push **Control+C** in its terminal. Pull the **master fader** down first if the picture must stay dark: BLACK ends and the brightness goes to 100 %. The look stays until you run `.venv/bin/python vj-show/director.py run`, which picks a new look. |
 
 No director: only the master fader and BLACK operate. BLACK is black only while you hold it.

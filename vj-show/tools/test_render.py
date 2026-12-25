@@ -1,9 +1,12 @@
 import json
+import math
 import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import render  # noqa: E402
@@ -40,6 +43,22 @@ class Pure(unittest.TestCase):
                 self.assertEqual(set(got) | {"ParamA", "ParamB", "Variant"}, set(render.CONTRACT))
                 self.assertTrue(all(0 <= v <= 1 for n, v in got.items() if n != "Beat"), got)
 
+    def test_heard(self):
+        ramp = np.linspace(-1, 1, 1000, dtype=np.float32)
+        for beat, clip in ((64.0, None), (8.1, None), (64.0, ramp), (0.0, ramp)):
+            with self.subTest(beat=beat, clip=clip is not None):
+                got = render.heard(beat, clip)
+                self.assertEqual(got.shape, (render.SPECTRUM,))
+                np.testing.assert_array_equal(got, render.heard(beat, clip))
+                self.assertTrue(np.abs(got).max() <= 1 and got.std() > 0.01)
+        tone = np.sin(np.arange(render.SPECTRUM) * math.tau * 64 / render.SPECTRUM)
+        images = render.sound_images(tone.astype(np.float32))
+        self.assertEqual(images["audio"].shape, (1, render.WAVE, 4))
+        self.assertEqual(images["audioFFT"].shape, (1, render.SPECTRUM // 2, 4))
+        self.assertEqual((images["audio"][0, :, 0].min(), images["audio"][0, :, 0].max()), (0, 255))
+        self.assertEqual(int(images["audioFFT"][0, :, 0].argmax()), 64)
+        self.assertGreater(int(images["audioFFT"][0, 64, 0]), 250)
+
     def test_frame_beats(self):
         step = render.BPM / 60 / 30
         stateless = render.frame_beats([8.0, 4.0], 30, 2, False)
@@ -67,7 +86,10 @@ class Pure(unittest.TestCase):
                  ("M_noimage.fs", body, floats(render.CONTRACT), "inputImage"),
                  ("F_ok.fs", body, [IMAGE] + floats(render.CONTRACT), None),
                  ("G_new.fs", "void main(){ gl_FragColor = vec4(round(1.4)); }", floats(render.CONTRACT), "round"),
-                 ("S_show.fs", body, floats(["progress"]), None)]
+                 ("S_show.fs", body, floats(["progress"]), None),
+                 ("G_sound.fs", body, floats(render.CONTRACT) + [{"NAME": "inputWave", "TYPE": "audio"},
+                                                                 {"NAME": "inputFFT", "TYPE": "audioFFT"}], None),
+                 ("G_named.fs", body, floats(render.CONTRACT) + [{"NAME": "wave", "TYPE": "audio"}], "sound input")]
         with tempfile.TemporaryDirectory() as folder:
             for name, code, inputs, error in cases:
                 with self.subTest(name):
@@ -110,6 +132,22 @@ class Gpu(unittest.TestCase):
         for channel, expected in enumerate((0.6, 0.75, steps / 100)):
             self.assertAlmostEqual(image[10, 10, channel] / 255, expected, delta=0.006)
         self.assertGreaterEqual(ms, 0)
+
+    def test_sound_inputs(self):
+        probe = """void main(){
+            vec2 at = vec2(isf_FragNormCoord.x, 0.5);
+            gl_FragColor = vec4(IMG_NORM_PIXEL(inputWave, at).r, IMG_NORM_PIXEL(inputFFT, at).r, 0.0, 1.0); }"""
+        inputs = [{"NAME": "inputWave", "TYPE": "audio"}, {"NAME": "inputFFT", "TYPE": "audioFFT"}]
+        steady = np.full(64, 0.5, dtype=np.float32)
+        # clip -> the red channel (waveform) across the picture
+        cases = [("synthetic", None, lambda red: red.std() > 5), ("black", False, lambda red: red.max() == 0),
+                 ("a clip", steady, lambda red: red.min() == red.max() == 191)]
+        with tempfile.TemporaryDirectory() as folder:
+            stages = [(shader(folder, "a.fs", probe, inputs), {})]
+            for name, clip, expected in cases:
+                with self.subTest(name):
+                    image = render.measure(self.ctx, stages, (64, 36), {}, {}, 30, [64.0], 0, 0, 1, clip)[0][0]
+                    self.assertTrue(expected(image[18, :, 0].astype(int)), image[18, :, 0])
 
     def test_show_shaders(self):
         stages = render.full_chain("F_Ink", "G_void_horizon", False)

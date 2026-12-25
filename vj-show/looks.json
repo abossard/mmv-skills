@@ -59,6 +59,10 @@
     {"id": "field_love_tenderness", "family": "field", "generator": "shaders/G_field_love_tenderness.fs", "modifier": null, "mask": null, "commercial": true, "emotions": ["love"], "grounds": ["night", "colour"], "chapters": ["Arrival", "Afterglow"], "cost": 3.5, "author": "vj-show", "licence": "own"},
     {"id": "field_love_warmth", "family": "field", "generator": "shaders/G_field_love_warmth.fs", "modifier": null, "mask": null, "commercial": true, "emotions": ["love", "hope"], "grounds": ["night", "colour"], "chapters": ["Organism", "Afterglow"], "cost": 1.9, "author": "vj-show", "licence": "own"},
     {"id": "field_love_closeness", "family": "field", "generator": "shaders/G_field_love_closeness.fs", "modifier": null, "mask": null, "commercial": true, "emotions": ["love", "calm"], "grounds": ["night", "colour"], "chapters": ["Organism", "Horizon"], "cost": 2.3, "author": "vj-show", "licence": "own"},
-    {"id": "field_love_joy", "family": "field", "generator": "shaders/G_field_love_joy.fs", "modifier": null, "mask": null, "commercial": true, "emotions": ["joy"], "grounds": ["night", "colour"], "chapters": ["Horizon", "Overload"], "cost": 3.6, "author": "vj-show", "licence": "own"}
+    {"id": "field_love_joy", "family": "field", "generator": "shaders/G_field_love_joy.fs", "modifier": null, "mask": null, "commercial": true, "emotions": ["joy"], "grounds": ["night", "colour"], "chapters": ["Horizon", "Overload"], "cost": 3.6, "author": "vj-show", "licence": "own"},
+    {"id": "terrain_echo", "family": "terrain", "generator": "shaders/G_terrain_echo.fs", "modifier": null, "mask": null, "chapters": ["Horizon", "Afterglow"], "cost": 3.5, "author": "vj-show", "licence": "own"},
+    {"id": "tunnel_throat", "family": "tunnel", "generator": "shaders/G_tunnel_throat.fs", "modifier": null, "mask": null, "chapters": ["Descent", "Overload"], "cost": 2.8, "author": "vj-show", "licence": "own"},
+    {"id": "ribbon_aurora", "family": "ribbon", "generator": "shaders/G_ribbon_aurora.fs", "modifier": null, "mask": null, "chapters": ["Organism", "Horizon", "Afterglow"], "cost": 1.6, "author": "vj-show", "licence": "own"},
+    {"id": "optic_pool", "family": "optic", "generator": "shaders/G_optic_pool.fs", "modifier": null, "mask": null, "chapters": ["Arrival", "Descent"], "cost": 4.1, "author": "vj-show", "licence": "own"}
   ]
 }

@@ -55,6 +55,16 @@ class Project(unittest.TestCase):
         self.assertEqual(sources["MidiMaster"], "midi:MIDI:Control Change:62")
         self.assertEqual(sources["MidiBlack"], "midi:MIDI:Note Velocity:7")
 
+    def test_sound_inputs_read_the_live_source(self):
+        live = next(x for x in self.root.iter("Layer") if x.get("name") == "Source 0").get("id")
+        nodes = [{v.get("name"): v.get("value") for v in n.iter("InputValue")} for n in self.root.iter("Node")]
+        heard = [n for n in nodes if "InputWave" in n or "InputFFT" in n]
+        own = [x for x in LOOKS if '"inputWave"' in build.read_isf(build.steps(x["generator"])[0][1] or os.devnull)]
+        self.assertEqual(len(heard), len(own))
+        self.assertGreaterEqual(len(own), 12)
+        for values in heard:
+            self.assertEqual((values["InputWave"], values["InputFFT"], float(values["Overwrite"])), (live, live, 0.0))
+
     def test_a_borrowed_shader_is_inked_and_mapped(self):
         for look in [x for x in HERE_LOOKS if "map" in x]:
             with self.subTest(look["id"]):

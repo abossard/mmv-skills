@@ -8,6 +8,8 @@
 
 CHAIN is one argument: stages joined by '+', in show order (generator+modifier+mask). A stage is a path or a name
 in vj-show/shaders, with optional values: 'G_void_horizon:ParamA=0.8,ParamB=0.3+F_Ink'.
+A shader with an audio or audioFFT input hears a synthetic signal that follows score(), or the file of --audio
+(read at the time of the beat, in a loop). --audio none gives black, as an input without a source.
 S_Grade is added at the end (before S_Safety) unless --raw. A chain that starts with a modifier or mask gets --source in front.
 --set NAME=VALUE (repeatable; color as r,g,b,a) sets an input on every stage, e.g. --set mainG=0.8.
 --variants sweeps Variant on every stage but the S_ ones; 'S_Grade:Variant=2' in the chain sets the grade's.
@@ -23,7 +25,7 @@ lint   mmv-shaders-isf-glsl/scripts/isf_lint.py, plus: files in vj-show/shaders 
        F_ there declare exactly the DESIGN.md float inputs in order (M_, F_ also inputImage).
 
 Renderer: GL 4.1 core with GLSL 1.20 names mapped on top, so it accepts more than Magic does; lint narrows that.
-A .vs file next to the .fs is used. Audio inputs are black. --image NAME=FILE.png feeds a further image input.
+A .vs file next to the .fs is used. --image NAME=FILE.png feeds a further image input.
 Times come from this GPU context, not from Magic; other GPU load (Magic running) raises them.
 """
 import argparse
@@ -48,6 +50,8 @@ import magicproj  # noqa: E402
 
 CONTRACT = ["Beat", "Kick", "Snare", "Hat", "Bass", "Energy", "Tension", "Drop", "ParamA", "ParamB", "Variant"]
 BPM = 124.0
+SOUND = {"audio": "inputWave", "audioFFT": "inputFFT"}    # the names that build.py links to the live source
+RATE, WAVE, SPECTRUM = 44100, 1024, 2048                    # sample rate, samples of the waveform, of the spectrum
 SHEET_BEATS = (8.1, 28.5, 48.05, 62.6, 64.05, 97.1, 144.5)
 GLSL_TYPE = {"float": "float", "bool": "bool", "event": "bool", "long": "int", "color": "vec4", "point2D": "vec2",
              "image": "sampler2D", "audio": "sampler2D", "audioFFT": "sampler2D"}
@@ -106,6 +110,60 @@ def score(beat):
     else:
         out.update(Hat=0.25 * hit(2, 1.5, 8), Bass=0.35 + 0.1 * math.sin(beat * math.pi / 4), Energy=0.3)
     return out
+
+
+def noise(n):
+    """White noise -1..1 as a function of the sample number."""
+    return 2.0 * np.modf(np.abs(np.sin(n * 12.9898) * 43758.5453))[0] - 1.0
+
+
+def synth(beat, count):
+    """`count` samples that end at a musical position: kick, snare, hat, bass, pad and riser as loud as score()."""
+    s = score(beat)
+    n = np.arange(-count, 0) + int(round(beat * 60.0 / BPM * RATE))
+    t = n / RATE
+    since = np.mod(t, 60.0 / BPM)                           # seconds since the last beat
+    kick = np.sin(math.tau * (48.0 * since + 3.0 * (1.0 - np.exp(-since * 30.0))))
+    note = (55.0, 55.0, 65.41, 49.0)[int(beat // 4) % 4]
+    bass = sum(np.sin(math.tau * note * k * t) / k for k in (1, 2, 3, 4))
+    pad = sum(np.sin(math.tau * note * k * t + 0.7 * k) for k in (4.0, 5.0, 6.0)) / 3.0
+    snare = 0.7 * noise(n) + 0.5 * np.sin(math.tau * 187.0 * t)
+    hat = 0.5 * (noise(n) - noise(n - 1))
+    riser = 0.6 * np.sin(math.tau * (300.0 + 500.0 * s["Tension"]) * t) + 0.4 * noise(n + 7)
+    out = (0.55 * s["Kick"] * kick + 0.30 * s["Snare"] * snare + 0.16 * s["Hat"] * hat + 0.22 * s["Bass"] * bass
+           + 0.22 * s["Energy"] * pad + 0.12 * s["Tension"] * riser)
+    return np.clip(out, -1.0, 1.0).astype(np.float32)
+
+
+def heard(beat, clip=None):
+    """The last SPECTRUM samples at a musical position, of a mono clip at RATE or of synth()."""
+    if clip is None:
+        return synth(beat, SPECTRUM)
+    end = int(round(beat * 60.0 / BPM * RATE))
+    return clip.take(np.arange(end - SPECTRUM, end), mode="wrap")
+
+
+def sound_images(samples):
+    """-> {input type: HxWx4 uint8}. audio: the last WAVE samples around 0.5. audioFFT: linear magnitudes from 0 to
+    half the sample rate, 1 for a full-scale sine."""
+    window = np.hanning(len(samples))
+    spectrum = np.abs(np.fft.rfft(samples * window))[:-1] * 2.0 / window.sum()
+
+    def image(values):
+        rows = np.repeat((np.clip(values, 0, 1) * 255 + 0.5).astype(np.uint8)[None, :, None], 4, axis=2)
+        rows[:, :, 3] = 255
+        return rows
+
+    return {"audio": image(0.5 + 0.5 * samples[-WAVE:]), "audioFFT": image(spectrum)}
+
+
+def read_clip(path):
+    """A sound file as mono float32 at RATE."""
+    cmd = ["ffmpeg", "-loglevel", "error", "-i", str(path), "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"]
+    done = subprocess.run(cmd, stdout=subprocess.PIPE)
+    if done.returncode or not done.stdout:
+        raise ValueError("no sound in %s" % path)
+    return np.frombuffer(done.stdout, np.float32)
 
 
 def wrap(text, vertex=None):
@@ -215,6 +273,10 @@ def lint(path, own=None):
     path = Path(path)
     own = path.resolve().parent == SHADERS if own is None else own
     errors, warnings, header = isf_lint.lint(str(path), strict=own)
+    if own and header:
+        wrong = [i["NAME"] for i in header.get("INPUTS", []) if i["NAME"] != SOUND.get(i["TYPE"], i["NAME"])]
+        if wrong:
+            errors.append((1, "contract: a sound input is inputWave (audio) or inputFFT (audioFFT), not %s" % wrong))
     kind = path.name[:2]
     if own and header and kind in ("G_", "M_", "F_"):
         inputs = header.get("INPUTS", [])
@@ -275,7 +337,7 @@ class Stage:
         if member is not None:
             member.value = value
 
-    def draw(self, source, music, frame, fps):
+    def draw(self, source, music, frame, fps, sound=None):
         for name, pair in self.buffers.items():
             if name not in self.persistent:
                 pair[0].clear()
@@ -294,7 +356,8 @@ class Stage:
             unit = 0
             textures = {n: self.stills.get(n, source if n == self.images[0] and source else self.black)
                         for n in self.images}
-            textures.update({i["NAME"]: self.black for i in self.inputs if i["TYPE"] in ("audio", "audioFFT")})
+            textures.update({i["NAME"]: (sound or {}).get(i["TYPE"], self.black)
+                             for i in self.inputs if i["TYPE"] in SOUND})
             textures.update({n: pair[0].color_attachments[0] for n, pair in self.buffers.items()})
             for name, tex in textures.items():
                 if name in self.program:
@@ -312,21 +375,32 @@ class Stage:
 
 
 class Chain:
-    def __init__(self, ctx, stages, size, values, images, fps):
+    """clip: the sound of the audio inputs, as in heard(); False leaves them black."""
+
+    def __init__(self, ctx, stages, size, values, images, fps, clip=None):
         quad = ctx.buffer(struct.pack("6f", -1, -1, 3, -1, -1, 3))
         self.stages = [Stage(ctx, quad, path, size, dict(values, **own), images) for path, own in stages]
         self.stateful = any(s.persistent for s in self.stages)
+        self.ctx, self.clip = ctx, clip
+        types = {i["TYPE"] for s in self.stages for i in s.inputs if i["TYPE"] in SOUND}
+        self.sound = {} if clip is False else {t: None for t in types}
         self.query = ctx.query(time=True)
         self.fps, self.frame, self.last = fps, 0, None
 
     def draw(self, beat, variant):
         """Render one frame -> GPU milliseconds of all passes of all stages."""
         music = dict(score(beat), Variant=float(variant))
+        if self.sound:
+            for kind, pixels in sound_images(heard(beat, self.clip)).items():
+                if kind in self.sound:
+                    if self.sound[kind] is None:
+                        self.sound[kind] = texture(self.ctx, (pixels.shape[1], 1))
+                    self.sound[kind].write(pixels.tobytes())
         with self.query:
             source = None
             for stage in self.stages:
                 inputs = score(beat) if stage.name.startswith("S_") else music     # the sweep is for looks only
-                self.last = stage.draw(source, inputs, self.frame, self.fps)
+                self.last = stage.draw(source, inputs, self.frame, self.fps, self.sound)
                 source = self.last.color_attachments[0]
         self.frame += 1
         return self.query.elapsed / 1e6
@@ -337,9 +411,9 @@ class Chain:
         return np.frombuffer(data, np.uint8).reshape(h, w, 3)[::-1]
 
 
-def measure(ctx, stages, size, values, images, fps, beats, variant, warm, repeat):
+def measure(ctx, stages, size, values, images, fps, beats, variant, warm, repeat, clip=None):
     """Per wanted beat: (image, median GPU ms of `repeat` draws, lit share, black share)."""
-    chain = Chain(ctx, stages, size, values, images, fps)
+    chain = Chain(ctx, stages, size, values, images, fps, clip)
     out = [None] * len(beats)
     for beat, wanted in frame_beats(beats, fps, warm, chain.stateful):
         times = [chain.draw(beat, variant)]
@@ -407,6 +481,7 @@ def main(argv=None):
     ap.add_argument("--source", default="G_void_horizon")
     ap.add_argument("--image", action="append", default=[])
     ap.add_argument("--raw", action="store_true")
+    ap.add_argument("--audio")
     a = ap.parse_args(argv)
     if a.command == "lint":
         return run_lint(a.chains)
@@ -419,19 +494,20 @@ def main(argv=None):
     values = {k: v for item in a.set for k, v in parse_values(item).items()}
     images = {n: Image.open(p).convert("RGBA").transpose(Image.Transpose.FLIP_TOP_BOTTOM)
               for n, _, p in (item.partition("=") for item in a.image)}
+    clip = None if a.audio is None else False if a.audio == "none" else read_clip(a.audio)
     ctx = moderngl.create_standalone_context(require=410)
     rows, failed = [], False
     for spec in a.chains:
         try:
             stages = full_chain(spec, a.source, a.raw)
             if a.command == "video":
-                video_mp4(a.out, Chain(ctx, stages, size, values, images, a.fps), variants[0], a.first, a.last)
+                video_mp4(a.out, Chain(ctx, stages, size, values, images, a.fps, clip), variants[0], a.first, a.last)
                 print(a.out)
                 continue
             print("%s  %dx%d" % (label(stages), *size))
             for variant in variants:
                 warm, repeat = (20, 9) if a.command == "time" else (0, 1)
-                frames = measure(ctx, stages, size, values, images, a.fps, beats, variant, warm, repeat)
+                frames = measure(ctx, stages, size, values, images, a.fps, beats, variant, warm, repeat, clip)
                 for beat, (_, ms, lit, black) in zip(beats, frames):
                     print("  V%d  beat %6.2f %-9s %6.2f ms  lit %5.1f%%  black %5.1f%%"
                           % (variant, beat, part(beat), ms, 100 * lit, 100 * black))

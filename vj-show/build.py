@@ -54,6 +54,11 @@ GRADE_LINKS = dict(AUDIO_LINKS, **{(n + c).lower(): n + c for n in GRADE_COLOURS
                    **{n.lower(): n for n in GRADE_MIX})
 
 
+# The sound inputs of a shader read the live source that also drives the Globals. Overwrite 0: the newest samples
+# stay at one end of the waveform, so it has no seam that moves.
+SOUND_LINKS = {"InputWave": "layer:Source 0", "InputFFT": "layer:Source 0"}
+
+
 # --- Globals (data) ----------------------------------------------------------
 
 def calc(name, expr, value=0):
@@ -210,6 +215,9 @@ def linked(isf, links):
     """Param values that tie the inputs of an ISF file to Globals by name, and its clock at normal speed."""
     params = m.isf_params(read_isf(isf))
     out = {name: params[name] for name in ("Speed", "Speed (M)") if name in params}
+    out.update({name: source for name, source in SOUND_LINKS.items() if name in params})
+    if "InputWave" in out:
+        out["Overwrite"] = 0
     for name, default in params.items():
         target = links.get(name.lower().replace(" ", "").replace("_", ""))
         if target:

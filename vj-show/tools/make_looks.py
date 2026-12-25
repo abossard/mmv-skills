@@ -46,7 +46,9 @@ for i in json.load(open(P + 'pool.json'))["items"]:
         left_out.append((i["name"], cost)); continue
     looks.append(look("%s_%s" % (i["family"], name), i["family"], path, CH[i["family"]], cost, i["author"], i["licence"],
                       mod, mask, **more))
-looks.sort(key=lambda l: l["family"] == "field")      # at the end: the other looks keep their numbers
+# at the end, and the waveform looks after those: the looks that were there keep their numbers
+later = {e["file"] for e in json.load(open(P + 'shaders/looks-wave.json'))}
+looks.sort(key=lambda l: (l["generator"] in later, l["family"] == "field"))
 with open(P + 'looks.json', 'w') as out:
     out.write('{\n  "looks": [\n' + ",\n".join("    " + json.dumps(l) for l in looks) + '\n  ]\n}\n')
 print("over 5 ms, left out:", left_out); print(len(looks), "looks;", sorted({l["family"] for l in looks}))
