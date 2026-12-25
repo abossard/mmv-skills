@@ -1,0 +1,156 @@
+{
+  "_help": "Edit during a show, the curator reloads this file. Times in seconds, confidence and trust 0..1.",
+  "proof": {
+    "accept": [
+      "lyrics",
+      "agreement"
+    ],
+    "min_confidence": 0.6,
+    "agreement_seconds": 1.0,
+    "repeat_seconds": 15,
+    "min_words": 2,
+    "line_gap_seconds": 0.6,
+    "first_word_confidence": 0.15,
+    "lyrics_min_run": 3
+  },
+  "noise": {
+    "min_presence": 0.5,
+    "min_clarity": 0.5
+  },
+  "learn": {
+    "strictness": 0.2,
+    "step": 0.1,
+    "history": 200
+  },
+  "roles": {
+    "min_gap": 4.0,
+    "hero": {
+      "min_trust": 0.85,
+      "min_gap": 10.0,
+      "hold": 2.0,
+      "tension": 0.6,
+      "drop": 0.5
+    },
+    "line": {
+      "min_words": 3,
+      "hold_per_word": 0.35,
+      "hold_min": 2.0,
+      "hold_max": 6.0
+    },
+    "texture": {
+      "hold": 4.0
+    }
+  },
+  "style": [
+    {
+      "max_level_db": -16,
+      "name": "whisper",
+      "brightness": 0.35
+    },
+    {
+      "max_level_db": -9,
+      "name": "soft",
+      "brightness": 0.65
+    },
+    {
+      "name": "full",
+      "brightness": 1.0
+    }
+  ],
+  "typography": {
+    "margin": 0.07,
+    "horizon": 0.36,
+    "halo": 0.02,
+    "shader": {
+      "WordDim": 0.72,
+      "WordGlow": 0.55,
+      "WordMotion": 0.5,
+      "WordSettle": 0.65
+    },
+    "timing": {
+      "attack_beats": 2,
+      "release_beats": 2,
+      "min_hold_beats": 4
+    },
+    "roles": {
+      "hero": {
+        "font": "system",
+        "width": -0.3,
+        "upper": true,
+        "max_words": 4,
+        "max_lines": 3,
+        "width_share": 0.86,
+        "height_share": 0.46,
+        "leading": 0.86
+      },
+      "line": {
+        "font": "system",
+        "width": -0.2,
+        "upper": true,
+        "max_words": 24,
+        "max_lines": 3,
+        "width_share": 0.74,
+        "height_share": 0.34,
+        "leading": 0.94
+      },
+      "texture": {
+        "font": "system",
+        "width": -0.2,
+        "upper": true,
+        "rows": 7,
+        "cap_share": 0.74,
+        "gap": 0.7
+      }
+    },
+    "loudness": {
+      "threshold": 0.5,
+      "quiet": {
+        "scale": 0.62,
+        "weight": 0.05,
+        "opacity": 0.42,
+        "blur": 0.0016,
+        "tracking": 0.09
+      },
+      "loud": {
+        "scale": 1.0,
+        "weight": 0.6,
+        "opacity": 1.0,
+        "blur": 0.0,
+        "tracking": 0.012
+      }
+    },
+    "modes": {
+      "hero": {
+        "loud": [
+          "eclipse",
+          "fill",
+          "horizon",
+          "slices"
+        ],
+        "quiet": [
+          "horizon",
+          "eclipse"
+        ]
+      },
+      "line": {
+        "loud": [
+          "horizon",
+          "slices",
+          "eclipse"
+        ],
+        "quiet": [
+          "horizon",
+          "print"
+        ]
+      },
+      "texture": {
+        "loud": [
+          "print"
+        ],
+        "quiet": [
+          "print"
+        ]
+      }
+    }
+  }
+}
