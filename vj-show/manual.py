@@ -1,12 +1,20 @@
 #!/usr/bin/env python3
-"""Write vj-show/MANUAL.md from the data the show is built from. build.py runs it on each build.
+"""Write vj-show/MANUAL.md and the page docs/vj-show/index.html from the data the show is built from. build.py
+runs it on each build.
 
     .venv/bin/python vj-show/manual.py
+
+The pictures of the page are cut from the frames that were grabbed from Magic (out/evidence/final_*.png). Without
+those frames, the pictures in docs/vj-show/img stay. A look without a real frame gets its thumbnail.
 
 It also draws the thumbnails that are missing in docs/thumbs (one at a time). The name of a thumbnail holds a
 hash of its shaders, so a changed look gets a new one.
 """
 import hashlib
+import html
+import io
+import json
+import math
 import os
 import re
 import sys
@@ -19,45 +27,101 @@ import director as d  # noqa: E402
 
 MANUAL, THUMBS = HERE / "MANUAL.md", HERE / "docs" / "thumbs"
 THUMB_SIZE, THUMB_BEAT, THUMB_FPS = (192, 108), 97.1, 30     # a beat in the drop of the test song of render.py
+PAGE, CSS = HERE.parent / "docs" / "vj-show" / "index.html", HERE / "manual.css"
+IMG, EVIDENCE = PAGE.parent / "img", HERE / "out" / "evidence"
+TILE, GAP, COLUMNS, ROWS, LABEL = (480, 270), 4, 3, 6, 18      # the sheets of grabbed frames; LABEL: rows to cut
 PY, DIRECTOR = ".venv/bin/python", "vj-show/director.py"
 OPEN = "%s vj-show/build.py --open" % PY
-DEAF_FIX = ("In Magic, open the menu **Window > Input Sources Window...**. Click the **drop-down button** (top "
-            "right). Click **Audio Output Device**. Click **Restart Output Device**.")
+RESTART = (             # (verb, what): the four clicks in Magic
+    ("Open the menu", "Window > Input Sources Window..."),
+    ("Click", "the drop-down button (top right)"),
+    ("Click", "Audio Output Device"),
+    ("Click", "Restart Output Device"),
+)
+DEAF_FIX = "In Magic: " + " ".join("%s **%s**." % click for click in RESTART)
+NO_MOVEMENT = (         # (the step for no sound, the step for else)
+    "Read the director status line. `silence` or a level below %d dB: select the Multi-Output Device as the sound "
+    "output of the Mac." % round(20 * math.log10(d.SILENCE)),
+    "Else restart the audio output of Magic.",
+)
+NO_MOVEMENT_TEXT = "1. %s 2. %s %s" % (*NO_MOVEMENT, DEAF_FIX)
+SAFE_GOES = "Goes to the calm look %%s in %d beats. If a change runs, it starts after that change." % d.CHANGES["safe"][0]
+EMERGENCY = (           # (key word, when, what to do). %s: the safe look
+    ("BLACK", "The picture must go away now", "Push **BLACK**. Or pull the **master fader** down."),
+    ("SAFE", "The picture is too wild", "Push **SAFE**. " + SAFE_GOES),
+    ("HOLD", "This look must stay", "Push **HOLD**."),
+    ("Director stuck", "The director stopped or does strange things",
+     "Push **Control+C** in its terminal. Pull the **master fader** down first if the picture must stay dark: BLACK "
+     "ends and the brightness goes to 100 %%. The look stays. Then run `%s %s run`." % (PY, DIRECTOR)),
+)
+WITHOUT = "No director: only the master fader and BLACK operate. BLACK is black only while you hold it."
+SLOW_OPEN = "If this does not help, run `%s`. The picture stops while the show loads." % OPEN
+TROUBLE = (             # (you see, do this). None: the steps of NO_MOVEMENT
+    ("The picture does not move with the music, or `MAGIC HEARS NOTHING`", None),
+    ("`no audio from %s`" % d.DEVICE, "Send the sound of the computer to a device that contains %s." % d.DEVICE),
+    ("`MIDI Mix not found`, or the buttons do nothing",
+     "Connect the %s. Start the director again." % d.CONTROLLER),
+    ("The screen is black", "BLACK light on: push **BLACK**. Else move the master fader up."),
+    ("The look never changes", "Look at the HOLD, SAFE, MANUAL and ARM CUT lights. Push each button that has its "
+     "light on. Make sure that the director runs."),
+    ("Changes start on the wrong beat", "Push **BEAT ONE** on the first beat of a bar."),
+    ("The motion is two times too fast or too slow", "Too fast: push **HALF**. Too slow: push **DOUBLE**."),
+    ("`no words` when the director starts", "Run `vj-show/setup.sh install`."),
+    ("Magic crashed", "Run `%s` again." % OPEN),
+    ("The picture is slow", "Stop builds and other heavy programs on the computer."),
+)
+NOW = (                 # (what, how you know it, an example line of the director)
+    ("Chapter", "The SOLO light that is on.", ""),
+    ("Look", "The last change line, `decks (12, 3) A dissolve`: the letter is the old side, so 3 is the new look. "
+     "With no `dissolve` or `wipe` at the end (hard cut), the number at the letter is the look.",
+     "  42.1s  124.0 BPM  drop      drop      chapter Blueprint  decks (12, 3) A dissolve"),
+    ("Song", "The status line, each 5 seconds: `song <code>` for a known song, `song -` for an unknown song.",
+     "  45.0s  124.0 BPM beat    93.0 groove    level -18.2 dB  song -  cpu  9.1%  Magic fps 60.0"),
+    ("Song name", "A name shows only as `name: artist - title`, after an online search.",
+     "name: artist - title  lyric lines: 40"),
+)
+NEED = "You need: a Mac, Magic, %s, uv, ffmpeg." % d.DEVICE
+END = "To end: pull the master fader down. Push Control+C. Stop Magic."
+LAMPS = ("Chapter lights (SOLO 1 to %d)" % len(d.CHAPTERS),
+         "The light that is on shows the chapter. A push does nothing.")
 
 # Names on the controller and what a control does. A new control in director.py without a text here stops the build.
 BUTTONS = {             # key: (name, what it does, the light is on when)
-    "next": ("NEXT", "Changes the look in %d beats. It also operates in HOLD, not in SAFE." % d.CHANGES["next"][0],
-             "a change runs"),
+    "next": ("NEXT", "Blends to a new look. The blend takes %d beats. It operates in HOLD, not in SAFE."
+             % d.CHANGES["next"][0], "a change runs"),
     "hold": ("HOLD", "Keeps the look. No automatic changes. Push again to stop HOLD.", "HOLD is on"),
     "black": ("BLACK", "Black picture. Push again to get the picture back.", "BLACK is on"),
-    "safe": ("SAFE", "Goes to the calm look %s and stays there. Push again to stop SAFE.", "SAFE is on"),
+    "safe": ("SAFE", SAFE_GOES + " Push again to stop SAFE.", "SAFE is on"),
     "manual": ("MANUAL", "No automatic changes. NEXT, BACK, FORWARD and ARM CUT still operate.", "MANUAL is on"),
     "beat_one": ("BEAT ONE", "Push on the first beat of a bar. A known song keeps this correction.",
-                 "each first beat"),
-    "half": ("HALF", "Halves the tempo.", ""),
-    "double": ("DOUBLE", "Doubles the tempo.", ""),
-    "arm": ("ARM CUT", "The next drop is a hard cut. No other automatic change starts before it.",
-            "a cut is armed"),
-    "mark": ("MARK DROP", "Push on a drop. The show keeps this mark for the song.", ""),
-    "back": ("BACK", "Goes to the chapter before.", "this is not the first chapter"),
-    "forward": ("FORWARD", "Goes to the next chapter.", "this is not the last chapter"),
+                 "flashes on beat one"),
+    "half": ("HALF", "Halves the tempo. It stays until you push DOUBLE.", ""),
+    "double": ("DOUBLE", "Doubles the tempo. It stays until you push HALF.", ""),
+    "arm": ("ARM CUT", "The next drop is a hard cut. No other automatic change starts before it. Push again to "
+            "cancel. It waits while HOLD or SAFE is on.", "a cut is armed"),
+    "mark": ("MARK DROP", "Push on a drop. The picture changes now (a hard cut after ARM CUT or in a known song). The "
+             "show keeps the mark for the song. No change while a change runs, in HOLD or SAFE, or in MANUAL without "
+             "ARM CUT.", ""),
+    "back": ("BACK", "Goes to the chapter before. In HOLD or SAFE, only the colours and the brightness change.",
+             "this is not the first chapter"),
+    "forward": ("FORWARD", "Goes to the next chapter. In HOLD or SAFE, only the colours and the brightness change.",
+                "this is not the last chapter"),
 }
 FADERS = {              # key: (name, what it does)
-    "paramA": ("SETTING A", "Changes one property of the look. Each look uses it differently."),
-    "paramB": ("SETTING B", "Changes a second property of the look."),
+    "paramA": ("SETTING A", "Changes one thing in the look, for example size or speed. Move it and watch."),
+    "paramB": ("SETTING B", "Changes a second thing. Some looks do not use it."),
     "words": ("WORDS", "Brightness of the words."),
-    "build": ("BUILD", "Makes tension by hand, as before a drop."),
+    "build": ("BUILD", "Raises the picture as before a drop. Put it back to zero after."),
     "dim": ("BRIGHTNESS", "Brightness of the whole picture."),
 }
+PUSHED = ("next", "safe")       # events of d.CHANGES that a button starts: the button cards say them
 EVENTS = {              # key of d.CHANGES: when it happens
     "cut": "A drop in a known song, or a drop after ARM CUT",
     "drop": "A drop that the director hears live",
     "build": "A build starts (the sound rises before a drop)",
     "breakdown": "A breakdown starts (the kick drum goes away)",
     "song": "A new song starts, or the music stops",
-    "groove": "The music stays the same for %d beats" % d.GROOVE_BEATS,
-    "next": "You push NEXT",
-    "safe": "You push SAFE",
+    "groove": "No change for %d beats, in a normal part of the music" % d.GROOVE_BEATS,
     "chapter": "A new chapter starts",
 }
 MODES = {"dissolve": "soft blend", "wipe": "wipe", "cut": "hard cut"}
@@ -98,154 +162,407 @@ def plain_line(look, n):
     return " ".join(["A borrowed picture."] + extra)
 
 
-def start():
-    install = ["**Install and check.** Run `vj-show/setup.sh install` one time. Then run `vj-show/setup.sh doctor`. "
-               "Each `FAIL` line tells you the fix."] if (HERE / "setup.sh").exists() else []
-    steps = install + [
-        "**Connect.** Connect the %s with its cable. Play music. The sound of the computer must go to a Multi-Output "
-        "Device that contains %s." % (d.CONTROLLER, d.DEVICE),
-        "**Open the show.** Run `%s`. This builds the show, opens it in Magic and restarts the audio output of Magic. "
-        "The terminal needs the macOS Accessibility permission." % OPEN,
-        "**Read the last line.** `Magic hears level ...` is good. `Magic hears nothing` is bad: see the fix below.",
-        "**Start the director.** Run `%s %s run`. Stop it with Control+C." % (PY, DIRECTOR),
-    ]
-    return ["## Start the show in %d steps" % len(steps),
-            "Type each command in a terminal, in the folder of the project.",
-            "\n".join("%d. %s" % (i + 1, s) for i, s in enumerate(steps)),
-            "**Magic hears nothing (the picture does not move with the music):**\n" + DEAF_FIX,
-            "Do this after each time that you open the show by hand."]
+def start_steps():
+    """[(title, text)] of the start."""
+    setup = (HERE / "setup.sh").exists()
+    install = [("Install one time", "Run `vj-show/setup.sh install`.")] if setup else []
+    check = [("Check", "Run `vj-show/setup.sh doctor`. Each `FAIL` line tells you the fix.")] if setup else []
+    connect = ("Connect and play music", "Connect the %s with its cable. In Audio MIDI Setup, make a Multi-Output "
+               "Device with your speakers and %s. Select it as the sound output. Play music."
+               % (d.CONTROLLER, d.DEVICE))
+    return [*install, connect, *check,
+            ("Open the show", "Run `%s`. This builds the show, opens it in Magic and restarts the audio output of "
+             "Magic. The terminal needs the macOS Accessibility permission. Last line `Magic hears level ...`: good. "
+             "`Magic hears nothing`: restart the audio output. `port %d is in use`: the director runs already, so the "
+             "level is not checked." % (OPEN, build.OSC_OUT)),
+            ("Put the picture on the projector", "Use an extended desktop, not mirror. In Magic, push **Command+F** "
+             "until the picture is on the projector. Do not close the Editor window: that stops Magic."),
+            ("Start the director", "Run `%s %s run`. Stop it with Control+C." % (PY, DIRECTOR))]
 
 
-def controls(safe):
+def open_step():
+    """The number of the start step that opens the show."""
+    return 1 + [title for title, _ in start_steps()].index("Open the show")
+
+
+def chapter_faders():
+    """(the faders of the strips from left to right, the master faders)."""
+    strips = sorted((k for k, cc in d.FADERS.items() if cc != build.MASTER_CC), key=d.FADERS.get)
+    return strips, [k for k, cc in d.FADERS.items() if cc == build.MASTER_CC]
+
+
+def button_text(key, safe):
+    return BUTTONS[key][1] % safe if key == "safe" else BUTTONS[key][1]
+
+
+def safe_name(looks):
+    n = d.safe_look(looks)
+    return "%d (%s)" % (n, looks[n]["id"])
+
+
+def emergency_rows(safe):
+    return [(key, when, do % safe if key == "SAFE" else do) for key, when, do in EMERGENCY]
+
+
+def manual():
+    """The text of MANUAL.md: the short form. The page has the rest."""
+    safe = safe_name(d.load_looks())
     strips = range(len(d.MUTE))
     side = {"back": "BANK left", "forward": "BANK right"}
-    fader_keys = sorted((k for k, cc in d.FADERS.items() if cc != build.MASTER_CC), key=d.FADERS.get)
-    master = [k for k, cc in d.FADERS.items() if cc == build.MASTER_CC]
+    fader_keys, master = chapter_faders()
     button = {note: "**%s**" % BUTTONS[k][0] for k, note in d.BUTTONS.items()}
     solo = ["light: " + d.CHAPTERS[i].name if i < len(d.CHAPTERS) else "" for i in strips]
     fader = ["**%s**" % FADERS[fader_keys[i]][0] if i < len(fader_keys) else "" for i in strips]
     sides = ["%s: **%s**" % (side[k], BUTTONS[k][0]) for k in side]
-    picture = table(
-        ["", *(str(i + 1) for i in strips), "Right side"],
-        [["MUTE button", *(button.get(n, "") for n in d.MUTE), sides[0]],
-         ["SOLO button", *solo, sides[1]],
-         ["REC ARM button", *(button.get(n, "") for n in d.REC), ""],
-         ["Fader", *fader, "Master fader: " + ", ".join("**%s**" % FADERS[k][0] for k in master)]])
-    buttons = [[BUTTONS[k][0], BUTTONS[k][1] % safe if k == "safe" else BUTTONS[k][1], BUTTONS[k][2]]
-               for k in d.BUTTONS]
-    start_value = lambda k: "%d %%" % round(100 * d.DEFAULTS[k])
-    faders = [[FADERS[k][0], FADERS[k][1], start_value(k)] for k in d.FADERS]
-    return ["## The controls (%s)" % d.CONTROLLER, picture,
-            "### Buttons", table(["Button", "What it does", "The light is on when"], buttons),
-            bullets("The SOLO lights show the chapter.",
-                    "You hear a drop before the director does? Push ARM CUT. Then push MARK DROP on the drop."),
-            "### Faders", table(["Fader", "What it does", "Value before you move it"], faders),
-            "### Wrong button numbers",
-            "Run `%s %s learn` and follow the text. To go back to the factory map, delete "
-            "`vj-show/data/midimix.json`." % (PY, DIRECTOR)]
-
-
-def emergency(safe):
-    return ["## Emergency", table(["Problem", "Do this"], [
-        ["The picture must go away now", "Push **BLACK**. Or pull the **master fader** down."],
-        ["The picture is too wild", "Push **SAFE**. The show goes to the look %s." % safe],
-        ["This look must stay", "Push **HOLD**."],
-        ["The director stopped or does strange things",
-         "Stop it (Control+C). The picture holds its look, still moves with the music and never cuts. "
-         "Then start it again."],
-    ]), "Without the director, the master fader still operates, and BLACK is black only while you hold the button."]
-
-
-def by_itself(looks):
-    chapters = [[i + 1, c.name, "%d to %d" % c.minutes, "%d %%" % round(100 * c.energy), ", ".join(c.families),
-                 ", ".join(str(n) for n in d.candidates(looks, c, "groove"))]
-                for i, c in enumerate(d.CHAPTERS)]
-    changes = [[EVENTS[event], MODES[mode], "%d beats" % beats if beats else "on the first beat of a bar"]
-               for event, (beats, mode) in d.CHANGES.items()]
-    return ["## What the show does by itself",
-            "### Chapters",
-            "The show has %d chapters in a fixed order. Each chapter has its own colours and looks." % len(d.CHAPTERS),
-            table(["No.", "Chapter", "Minutes", "Brightness outside drops", "Families", "Look numbers"], chapters),
-            bullets("A chapter ends after its longest time.",
-                    "It can end after its shortest time, when a new song or a breakdown starts.",
-                    "Silence does not count. The last chapter stays.",
-                    "In a breakdown, the show uses calm looks (%s), if the chapter has them." % ", ".join(d.CALM)),
-            "### Changes and cuts",
-            table(["When", "How", "Length"], changes),
-            bullets("Only a drop can be a hard cut.",
-                    "A change never starts while a change runs.",
-                    "HOLD, SAFE and MANUAL stop the automatic changes.")]
-
-
-def words_and_memory():
-    return ["## Words and song memory",
-            "The director knows a song in two ways:",
-            bullets("**You prepare your music folder before the show:** `%s %s index <music folder>`. You can stop "
-                    "it. Run it again to continue. It reads these files: %s." % (PY, DIRECTOR, ", ".join(d.AUDIO)),
-                    "**It remembers what it hears.** After an unknown song ends, the director saves it."),
-            "For a known song, the director knows each drop before it comes, and cuts on it.",
-            "Words on the screen:",
-            bullets("A prepared song keeps its lyrics, if an online search found them.",
-                    "For other songs, the director finds the song name online. Then it gets the lyrics.",
-                    "Add `--no-network` to stop all online search.",
-                    "No lyrics, no words.")]
-
-
-def checklist():
-    doctor = ["- [ ] `vj-show/setup.sh doctor` shows no `FAIL`."] if (HERE / "setup.sh").exists() else []
-    return ["## Before the show", "\n".join(doctor + [
-        "- [ ] The music folder is prepared (see Words and song memory).",
-        "- [ ] No builds and no model jobs run on the computer.",
-        "- [ ] The %s is connected. The director says `MIDI Mix connected`." % d.CONTROLLER,
-        "- [ ] The show is open with `build.py --open`. The picture moves with the music.",
-        "- [ ] The director runs. Its status line shows no `MAGIC HEARS NOTHING`.",
-        "- [ ] The master fader is up. BLACK, HOLD, SAFE and MANUAL are off.",
-        "- [ ] For a paid show: you checked the looks with a non-commercial licence in the list below.",
-    ])]
-
-
-def troubleshooting():
-    return ["## Troubleshooting", table(["You see", "Do this"], [
-        ["The picture does not move with the music, or `MAGIC HEARS NOTHING`", "Run `%s`, or: %s" % (OPEN, DEAF_FIX)],
-        ["`no audio from %s`" % d.DEVICE, "Send the sound of the computer to a device that contains %s." % d.DEVICE],
-        ["`MIDI Mix not found`", "Connect the %s. Start the director again." % d.CONTROLLER],
-        ["The screen is black", "Look at the BLACK light. Move the master fader up."],
-        ["The look never changes", "Look at the HOLD, SAFE and MANUAL lights. Make sure that the director runs."],
-        ["Changes start on the wrong beat", "Push **BEAT ONE** on the first beat of a bar."],
-        ["The motion is two times too fast or too slow", "Push **HALF** or **DOUBLE**."],
-        ["`no words` when the director starts", "Run `vj-show/setup.sh install`."],
-        ["Magic crashed", "Run `%s` again." % OPEN],
-        ["The picture is slow", "Stop builds and model jobs on the computer."],
-    ])]
-
-
-def look_list(looks):
-    out = ["## The looks",
-           "A look is one picture. The number is the number that the director prints."]
-    for family in dict.fromkeys(look["family"] for look in looks.values()):
-        rows = []
-        for n, look in looks.items():
-            if look["family"] != family:
-                continue
-            picture = thumb(look, n)
-            image = "![%s](%s)" % (look["id"], picture.relative_to(HERE)) if picture.exists() else ""
-            note = " Non-commercial licence." if look.get("commercial") is False else ""
-            rows.append([n, image, look["id"], plain_line(look, n) + note, ", ".join(look.get("chapters", []))])
-        out += ["### %s" % family.capitalize(), table(["No.", "Picture", "Name", "What you see", "Chapters"], rows)]
-    return out
-
-
-def manual():
-    """The text of MANUAL.md."""
-    looks = d.load_looks()
-    safe = looks[d.safe_look(looks)]["id"]
-    parts = (["# Show manual",
-              "<!-- vj-show/manual.py writes this file. Change manual.py, not this file. -->",
-              "**Magic** draws the picture. The **director** listens to the music and decides what Magic shows. "
-              "The **%s** is your controller." % d.CONTROLLER]
-             + start() + controls(safe) + emergency(safe) + by_itself(looks) + words_and_memory() + checklist()
-             + troubleshooting() + look_list(looks))
+    parts = [
+        "# Show manual",
+        "<!-- vj-show/manual.py writes this file. Change manual.py, not this file. -->",
+        "**Magic** draws the picture. The **director** listens to the music and decides what Magic shows. "
+        "The **%s** is your controller." % d.CONTROLLER,
+        "All of it in pictures, with a cue card to print: [docs/vj-show/index.html](../docs/vj-show/index.html).",
+        "## Start",
+        "%s Type each command in a terminal, in the mmv-skills folder." % NEED,
+        "\n".join("%d. **%s.** %s" % (i + 1, *step) for i, step in enumerate(start_steps())),
+        END,
+        "## What plays now",
+        bullets(*("**%s:** %s" % (what, how) for what, how, _ in NOW)),
+        "```\n%s\n```" % "\n".join(line for _, _, line in NOW if line),
+        "## No movement",
+        "The picture does not move with the music:",
+        "1. %s\n2. %s %s" % (*NO_MOVEMENT, DEAF_FIX),
+        SLOW_OPEN,
+        "Restart the audio output after each time that you open the show by hand.",
+        "## Controls (%s)" % d.CONTROLLER,
+        table(["", *(str(i + 1) for i in strips), "Right side"],
+              [["MUTE button", *(button.get(n, "") for n in d.MUTE), sides[0]],
+               ["SOLO button", *solo, sides[1]],
+               ["REC ARM button", *(button.get(n, "") for n in d.REC), ""],
+               ["Fader", *fader, "Master fader: " + ", ".join("**%s**" % FADERS[k][0] for k in master)]]),
+        "%s: %s" % LAMPS,
+        "## Emergency",
+        table(["Problem", "Do this"], [row[1:] for row in emergency_rows(safe)]),
+        WITHOUT,
+    ]
     return "\n\n".join(parts) + "\n"
+
+
+# --- Calculations: the page ----------------------------------------------------
+
+def rich(text):
+    """The **bold** and `code` of the texts above, as HTML."""
+    text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(text, quote=False))
+    return re.sub(r"`(.+?)`", r"<code>\1</code>", text)
+
+
+def picture(look, n):
+    """The picture of a look in the page folder: the real frame, or else its thumbnail."""
+    real = IMG / (look["id"] + ".jpg")
+    return real if real.exists() else IMG / thumb(look, n).name
+
+
+def image(look, n):
+    return '<img src="img/%s" width="480" height="252" alt="%s">' % (
+        picture(look, n).name, html.escape(plain_line(look, n) or look["id"]))
+
+
+def section(anchor, title, *body):
+    return '<section id="%s"><h2>%s</h2>\n%s\n</section>' % (anchor, title, "\n".join(body))
+
+
+def div(cls, *body):
+    return '<div class="%s">%s</div>' % (cls, "".join(body))
+
+
+def flow(*boxes):
+    return div("flow", '<span class="arrow">&#8594;</span>'.join(
+        div("node", "<b>%s</b><span>%s</span>" % box) for box in boxes))
+
+
+def svg_text(x, y, text, cls):
+    return '<text x="%g" y="%g" class="%s">%s</text>' % (x, y, cls, html.escape(text))
+
+
+def svg_key(x, y, cls):
+    return '<rect x="%g" y="%g" width="96" height="66" rx="9" class="key %s"/>' % (x, y, cls)
+
+
+def svg_button(x, y, caption, label, cls):
+    words = label.split()
+    lines = [svg_text(x + 48, y + 42 - 7 * (len(words) - 1) + 18 * i, w, "name") for i, w in enumerate(words)]
+    return svg_key(x, y, cls) + svg_text(x + 48, y + 17, caption, "cap") + "".join(lines)
+
+
+def svg_fader(x, top, key, height):
+    bottom = height - 42
+    y = bottom - 11 - d.DEFAULTS[key] * (bottom - top - 22)
+    return ('<path d="M%g %gV%g" class="track"/>' % (x + 50, top, bottom)
+            + '<rect x="%g" y="%g" width="50" height="22" rx="4" class="handle"/>' % (x + 25, y - 11)
+            + svg_text(x + 50, height - 16, FADERS[key][0], "name"))
+
+
+def controller_panel(strips, side, height):
+    """One part of the MIDI Mix as SVG: the strips, and with `side` the BANK buttons and the master fader. It shows
+    only what the show uses; an unused button is an empty outline."""
+    by_note = {note: key for key, note in d.BUTTONS.items()}
+    fader_keys, master = chapter_faders()
+    width = 16 + 100 * len(strips) + (112 if side else 0)
+    out = ['<svg viewBox="0 0 %d %d" role="img" aria-label="%s, strips %d to %d" style="flex-grow:%d">'
+           % (width, height, d.CONTROLLER, strips[0] + 1, strips[-1] + 1, width),
+           '<rect x="1" y="1" width="%d" height="%d" rx="16" class="body"/>' % (width - 2, height - 2)]
+    for column, i in enumerate(strips):
+        x = 8 + 100 * column
+        out.append(svg_text(x + 50, 28, str(i + 1), "number"))
+        for y, caption, notes in ((40, "MUTE", d.MUTE), (188, "REC ARM", d.REC)):
+            key = by_note.get(notes[i])
+            out.append(svg_button(x + 2, y, caption, BUTTONS[key][0], "k-" + key) if key
+                       else svg_key(x + 2, y, "off"))
+        if i < len(d.CHAPTERS):
+            chapter = d.CHAPTERS[i]
+            out += [svg_button(x + 2, 114, "SOLO light", chapter.name, "lamp"),
+                    '<rect x="%g" y="170" width="70" height="6" rx="3" fill="#%s"/>' % (x + 15, chapter.palettes[0][0])]
+        else:
+            out.append(svg_key(x + 2, 114, "off"))
+        if i < len(fader_keys):
+            out.append(svg_fader(x, 270, fader_keys[i], height))
+    if side:
+        x = 8 + 100 * len(strips) + 6
+        out += [svg_button(x + 2, 40, "BANK left", BUTTONS["back"][0], "k-back"),
+                svg_button(x + 2, 114, "BANK right", BUTTONS["forward"][0], "k-forward"),
+                svg_text(x + 50, 228, "MASTER", "cap")]
+        out += [svg_fader(x, 242, key, height) for key in master]
+    return "".join(out) + "</svg>"
+
+
+def controller(height=470):
+    """The MIDI Mix. A lower height gives shorter faders."""
+    strips = range(len(d.MUTE))
+    half = len(strips) // 2
+    return div("mix", controller_panel(strips[:half], False, height), controller_panel(strips[half:], True, height))
+
+
+def swatches(palettes):
+    """The colour sets of a chapter with their labels."""
+    rows = [div("pair", "<span></span><span>main</span><span>accent</span>")]
+    rows += [div("pair", "<span>set %d</span>" % (i + 1),
+                 *('<i style="background:#%s" title="#%s"></i>' % (c, c) for c in pair))
+             for i, pair in enumerate(palettes)]
+    return div("colours", *rows)
+
+
+def timeline():
+    segments = []
+    for i, c in enumerate(d.CHAPTERS):
+        bars = "".join('<i style="background:linear-gradient(90deg,#%s,#%s)"></i>' % p for p in c.palettes)
+        segments.append('<a href="#chapter-%d" style="flex-grow:%d">%s<b>%d</b><span>%s</span></a>'
+                        % (i + 1, sum(c.minutes), bars, i + 1, c.name))
+    return div("timeline", *segments)
+
+
+def click_list():
+    return "<ol>%s</ol>" % "".join("<li>%s <b>%s</b></li>" % (verb, html.escape(what)) for verb, what in RESTART)
+
+
+def movement_steps():
+    return "<ol><li>%s</li><li>%s%s</li></ol>" % (rich(NO_MOVEMENT[0]), rich(NO_MOVEMENT[1]), click_list())
+
+
+def emergency_html(looks):
+    safe = d.safe_look(looks)
+    cards = []
+    for key, when, do in emergency_rows(safe_name(looks)):
+        shot = image(looks[safe], safe) if key == "SAFE" else ""
+        cards.append(div("alarm a-" + key.split()[-1].lower(), "<strong>%s</strong><em>%s</em><p>%s</p>"
+                         % (key, when, rich(do)), shot))
+    cards.append(div("alarm a-deaf", "<strong>No movement</strong>", movement_steps()))
+    return section("emergency", "Emergency", div("alarms", *cards), "<p>%s</p>" % WITHOUT)
+
+
+def clicks():
+    return '<ol class="clicks">%s</ol>' % "".join(
+        "<li><span>%s</span><b>%s</b></li>" % (verb, html.escape(what)) for verb, what in RESTART)
+
+
+def start_html():
+    cards = ['<li class="card"><b class="big">%d</b><h3>%s</h3><p>%s</p></li>' % (i + 1, title, rich(text))
+             for i, (title, text) in enumerate(start_steps())]
+    return section(
+        "start", "Start", "<p><b>%s</b></p>" % NEED, "<p>Type each command in a terminal, in the mmv-skills folder.</p>",
+        '<ol class="steps">%s</ol>' % "".join(cards), "<p><b>%s</b></p>" % END,
+        div("restart", "<h3>Restart the audio output</h3>", clicks(),
+            "<p>The open command of step %d does this. Do it after each time that you open the show by hand.</p>"
+            % open_step()))
+
+
+def now_html():
+    cards = [div("card", "<h3>%s</h3><p>%s</p>" % (what, rich(how)),
+                 "<pre>%s</pre>" % html.escape(line.strip()) if line else "") for what, how, line in NOW]
+    return section("now", "What plays now", div("now", *cards))
+
+
+def controller_html(looks):
+    safe = safe_name(looks)
+    buttons = [div("card k-%s" % key, "<h3>%s</h3><p>%s</p>" % (name, button_text(key, safe)),
+                   "<small>Light: %s</small>" % light if light else "")
+               for key, (name, _, light) in ((k, BUTTONS[k]) for k in d.BUTTONS)]
+    buttons.append(div("card", "<h3>%s</h3><p>%s</p>" % LAMPS))
+    faders = [div("card", "<h3>%s</h3><p>%s</p><small>Before you move it: %d %%</small>"
+                  % (*FADERS[key], round(100 * d.DEFAULTS[key]))) for key in d.FADERS]
+    return section(
+        "controls", d.CONTROLLER, controller(), "<h3>Buttons</h3>", div("cards", *buttons),
+        "<p>You hear a drop before the director does? Push <b>ARM CUT</b>. Then push <b>MARK DROP</b> on the drop.</p>",
+        "<h3>Faders</h3>", div("cards", *faders),
+        "<p>%s</p>" % rich("A button does the wrong thing: run `%s %s learn`, move each control when asked, then start "
+                           "the director again. Magic still uses the factory numbers for BLACK and the master fader. "
+                           "To go back to the factory map, delete `vj-show/data/midimix.json`." % (PY, DIRECTOR)))
+
+
+def chapters_html():
+    rows = []
+    for i, c in enumerate(d.CHAPTERS):
+        rows.append(
+            '<li id="chapter-%d" class="chapter" style="--main:#%s;--accent:#%s">' % (i + 1, *c.palettes[0])
+            + '<b class="big">%d</b>' % (i + 1)
+            + div("who", "<h3>%s</h3><p>%d to %d min</p><p>%s</p>" % (c.name, *c.minutes, ", ".join(c.families)))
+            + swatches(c.palettes)
+            + div("meter", '<i style="width:%d%%"></i><span>Brightness %d %%</span>' % ((round(100 * c.energy),) * 2))
+            + "</li>")
+    low, high = (sum(c.minutes[k] for c in d.CHAPTERS) for k in (0, 1))
+    return section(
+        "chapters", "%d chapters" % len(d.CHAPTERS),
+        "<p>Fixed order. %d to %d minutes. The last chapter stays.</p>" % (low, high), timeline(),
+        "<ul>%s</ul>" % "".join("<li>%s</li>" % t for t in (
+            "A chapter ends after its longest time.",
+            "It can end after its shortest time, when a new song or a breakdown starts.",
+            "Silence does not count.",
+            "Each chapter has colour sets: one main colour and one accent colour. A drop or a new song selects the "
+            "next set.",
+            "To change the colours, edit <code>CHAPTERS</code> in <code>%s</code>. Then start the director again."
+            % DIRECTOR)),
+        '<ol class="chapters">%s</ol>' % "".join(rows))
+
+
+def auto_html():
+    rows = []
+    for event, (beats, mode) in ((e, v) for e, v in d.CHANGES.items() if e not in PUSHED):
+        ticks = "".join('<i class="on"></i>' if k < beats else "<i></i>" for k in range(16))
+        rows.append(
+            '<li class="change">'
+            + div("when", EVENTS[event]) + '<span class="arrow">&#8594;</span>'
+            + div("how", '<span class="glyph %s"></span><b>%s</b>' % (mode, MODES[mode]))
+            + div("length", div("ticks", ticks) if beats else "",
+                  "<span>%s</span>" % ("%d beats" % beats if beats else "on the first beat of a bar"))
+            + "</li>")
+    return section(
+        "auto", "What the show does by itself", '<ol class="changes">%s</ol>' % "".join(rows),
+        "<ul><li>Only a drop can be a hard cut.</li><li>A change never starts while a change runs.</li>"
+        "<li>HOLD, SAFE and MANUAL stop the automatic changes.</li>"
+        "<li>In a breakdown, the show uses calm looks (%s), if the chapter has them.</li></ul>" % ", ".join(d.CALM))
+
+
+def memory_html():
+    return section(
+        "words", "Words and song memory",
+        flow(("Music folder", "before the show"), ("Index", "beats, drops, lyrics"),
+             ("Known song", "cuts on each drop")),
+        "<p>%s</p>" % rich("`%s %s index <music folder>`" % (PY, DIRECTOR)),
+        "<ul><li>%s</li></ul>" % "</li><li>".join(map(rich, (
+            "You can stop it. Run it again to continue.",
+            "It reads mp3, m4a, wav, flac and other audio files.",
+            "It also remembers what it hears. After an unknown song ends, the director saves it.",
+            "A prepared song keeps its lyrics, if an online search found them.",
+            "For other songs, the director sends 10 seconds of sound to Shazam to find the name. Then it gets the "
+            "lyrics.",
+            "Add `--no-network` to stop this.",
+            "No lyrics, no words."))))
+
+
+def check_html(looks):
+    doctor = ["`vj-show/setup.sh doctor` shows no `FAIL`."] if (HERE / "setup.sh").exists() else []
+    nc = [str(n) for n, look in looks.items() if look.get("commercial") is False]
+    paid = ["For a paid show: looks %s are non-commercial. Get permission, or remove them from `vj-show/looks.json` "
+            "and open the show again." % ", ".join(nc)] if nc else []
+    items = doctor + [
+        "The music folder is prepared.",
+        "No builds and no other heavy programs run on the computer.",
+        "The %s is connected. The director says `MIDI Mix connected`." % d.CONTROLLER,
+        "The show is open with the open command of step %d. The picture moves with the music." % open_step(),
+        "The picture is on the projector.",
+        "The director runs. Its status line shows no `MAGIC HEARS NOTHING`.",
+        "The master fader is up. BLACK, HOLD, SAFE and MANUAL are off.",
+    ] + paid
+    cards = [div("card", "<h3>%s</h3>" % rich(see),
+                 "<p>%s</p>" % rich(do) if do else movement_steps() + "<p>%s</p>" % rich(SLOW_OPEN))
+             for see, do in TROUBLE]
+    return (section("check", "Before the show", '<ul class="check">%s</ul>' % "".join(
+                '<li><label><input type="checkbox"><span>%s</span></label></li>' % rich(t) for t in items))
+            + section("trouble", "If you see this", div("cards", *cards)))
+
+
+def cue_html(looks):
+    """The one page to print."""
+    safe = safe_name(looks)
+    commands = ["<li><b>%s</b> <code>%s</code></li>" % (title, command) for title, command in (
+        ("Open the show", OPEN), ("Start the director", "%s %s run" % (PY, DIRECTOR)))]
+    alarms = "".join("<tr><th>%s</th><td>%s</td></tr>" % (when, rich(do)) for _, when, do in emergency_rows(safe))
+    tabled = ("black", "hold", "safe")          # the table says what these do
+    keys = "".join("<li><b>%s</b> %s</li>" % (BUTTONS[k][0], button_text(k, safe)) for k in d.BUTTONS
+                   if k not in tabled)
+    keys += "<li><b>%s</b> Push again to stop.</li>" % ", ".join(BUTTONS[k][0] for k in tabled)
+    faders = "".join("<li><b>%s</b> %s</li>" % FADERS[k] for k in d.FADERS)
+    now = "".join("<li><b>%s:</b> %s</li>" % (what, rich(how)) for what, how, _ in NOW)
+    return section(
+        "cue", "Cue card",
+        '<button type="button" onclick="window.print()">Print this card</button>',
+        div("paper",
+            "<h1>VJ show cue card</h1>",
+            "<ol>%s</ol>" % "".join(commands),
+            controller(390),
+            '<ul class="keys">%s%s<li><b>%s</b> %s</li></ul>' % (keys, faders, *LAMPS),
+            "<table>%s<tr><th>No movement</th><td>%s</td></tr></table>" % (alarms, rich(NO_MOVEMENT_TEXT)),
+            "<h3>What plays now</h3><ul>%s</ul>" % now,
+            "<p><b>%s</b></p>" % WITHOUT))
+
+
+def gallery_html(looks):
+    groups = []
+    for family in dict.fromkeys(look["family"] for look in looks.values()):
+        cards = ['<figure id="look-%d">%s<figcaption><b>%d</b><span>%s</span>%s</figcaption></figure>'
+                 % (n, image(look, n), n, look["id"],
+                    "<small>non-commercial</small>" if look.get("commercial") is False else "")
+                 for n, look in looks.items() if look["family"] == family]
+        groups.append('<h3 id="%s">%s</h3>%s' % (family, family.capitalize(), div("gallery", *cards)))
+    jump = "".join('<a href="#%s">%s</a>' % (f, f) for f in dict.fromkeys(x["family"] for x in looks.values()))
+    start = "".join('<i style="background:rgb(%d,%d,%d)"></i>' % tuple(round(255 * v) for v in rgb)
+                    for rgb in build.PALETTE.values())
+    return section(
+        "looks", "%d looks" % len(looks),
+        '<p><a href="#now">Which look plays now?</a></p>',
+        '<p class="start-colours">The pictures show the start colours %s. In the show, the chapter sets the colours.</p>'
+        % start,
+        div("jump", jump), *groups)
+
+
+def page():
+    """The text of docs/vj-show/index.html."""
+    looks = d.load_looks()
+    menu = (("emergency", "Emergency"), ("start", "Start"), ("now", "Now playing"), ("controls", d.CONTROLLER),
+            ("chapters", "Chapters"), ("auto", "Automatic"), ("check", "Checklist"), ("trouble", "Problems"),
+            ("cue", "Cue card"), ("looks", "Looks"))
+    return "\n".join([
+        "<!doctype html>",
+        "<!-- vj-show/manual.py writes this file. Change manual.py, not this file. -->",
+        '<html lang="en"><head><meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        '<title>VJ show manual</title><link rel="icon" href="data:,">',
+        "<style>\n%s</style></head><body>" % CSS.read_text(encoding="utf-8"),
+        "<nav>%s</nav>" % "".join('<a href="#%s">%s</a>' % item for item in menu),
+        "<header><h1>VJ show</h1>",
+        "<p>Music &#8594; director &#8594; Magic. You control it with the <b>%s</b>.</p></header><main>"
+        % d.CONTROLLER,
+        emergency_html(looks), start_html(), now_html(), controller_html(looks), chapters_html(), auto_html(),
+        memory_html(), check_html(looks), cue_html(looks), gallery_html(looks),
+        "</main></body></html>",
+    ]) + "\n"
 
 
 # --- Actions ------------------------------------------------------------------
@@ -300,10 +617,53 @@ def draw_thumbs(looks):
             print("manual: no thumbnail for %s: %s" % (look["id"], str(e).splitlines()[0]), flush=True)
 
 
+def grabbed_frames():
+    """{look id: picture} cut from the sheets of frames grabbed from Magic. A tile has the label of its look."""
+    listing = EVIDENCE / "final_looks.json"
+    if not listing.exists():
+        return {}
+    from PIL import Image
+    sheets, frames = {}, {}
+    for i, entry in enumerate(json.loads(listing.read_text())):
+        number, place = divmod(i, COLUMNS * ROWS)
+        path = EVIDENCE / ("final_%d.png" % number)
+        if number not in sheets:
+            sheets[number] = Image.open(path).convert("RGB") if path.exists() else None
+        if sheets[number] is None or sheets[number].width != COLUMNS * TILE[0] + (COLUMNS - 1) * GAP:
+            print("manual: no frame for %s: %s does not fit" % (entry["id"], path.name))
+            continue
+        row, column = divmod(place, COLUMNS)
+        x, y = column * (TILE[0] + GAP), row * (TILE[1] + GAP)
+        frames[entry["id"]] = sheets[number].crop((x, y + LABEL, x + TILE[0], y + TILE[1]))
+    return frames
+
+
+def save_pictures(looks):
+    """docs/vj-show/img gets one picture for each look and nothing else."""
+    IMG.mkdir(parents=True, exist_ok=True)
+    frames = grabbed_frames()
+    for n, look in looks.items():
+        if look["id"] in frames:
+            data = io.BytesIO()
+            frames[look["id"]].save(data, "JPEG", quality=82, optimize=True)
+            path = IMG / (look["id"] + ".jpg")
+            if not path.exists() or path.read_bytes() != data.getvalue():
+                path.write_bytes(data.getvalue())
+        elif not picture(look, n).exists() and thumb(look, n).exists():
+            picture(look, n).write_bytes(thumb(look, n).read_bytes())
+    wanted = {picture(look, n) for n, look in looks.items()}
+    for path in IMG.glob("*.jpg"):
+        if path not in wanted:
+            path.unlink()
+
+
 def main():
-    draw_thumbs(d.load_looks())
-    MANUAL.write_text(manual(), encoding="utf-8")
-    print("wrote %s" % os.path.relpath(MANUAL))
+    looks = d.load_looks()
+    draw_thumbs(looks)
+    save_pictures(looks)
+    for path, text in ((MANUAL, manual()), (PAGE, page())):
+        path.write_text(text, encoding="utf-8")
+        print("wrote %s" % os.path.relpath(path))
 
 
 if __name__ == "__main__":
