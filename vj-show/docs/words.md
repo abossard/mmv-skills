@@ -101,3 +101,23 @@ Add `--port 8000` to `--play` to move the words in Magic. Do this only when the 
 ## Not verified
 - Magic reads the stream. Open items: the `Server` value of `SyphonClient` (a client can need `VJ Words - python3.12`) and the picture orientation (bottom row first is assumed).
 - The calls above in `director.py`.
+
+## Idea, not built: words calculated before the show
+
+Goal: calculate the words of a large music collection (for example 100 hours) one time. When any part of it plays, the show finds the place by its sound and shows the exact words on time, with no detection delay.
+
+- **Find the place:** the fingerprint of `director.py --library` does this now. Test with 760 songs (57 hours), 200 random places, song files with a little noise: the exact place after 4 s of sound in 76.5 % of the cases, after 8 s in 84 %. 14 to 17 % gave another place in the same song, most of them with almost the same sound. No wrong song. One search takes 8 ms.
+- **Get the best words:** time is not important here, so use every source and let them agree:
+  - the full offline lyrics database (the LRCLIB dump, see `setup.sh lyrics-db`), searched with the words that were heard, not with the file name
+  - all speech engines of the live words, on the whole song and not on short windows
+  - the separated voice, and the vocal stem when there is one
+  - the lyric text gives the correct words, the engines give their times. Repeated parts check each other.
+- Store only proven words. Goal: 98 % right, the same as gate 14.
+- When the place is lost or not sure, the live words continue.
+
+Open:
+- The word quality of the calculation is not measured. Start with about 10 songs that have known lyrics.
+- Calculation time: earlier index runs took 77 to 102 s for each song, thus 28 to 38 hours for 100 hours of music.
+- The director waits about 12 s before it trusts a place. The test shows that it can be sooner.
+- One entry can have 50 minutes at most. Cut a longer recording into parts.
+- Not tested: two songs mixed together, a changed speed, sound through BlackHole.
