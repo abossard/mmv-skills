@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shader lab</title>
+<meta name="claude:search" content="A gallery of 800 live ISF and GLSL shaders from Magic Music Visuals, the ISF online library, Swift VJ and mmv-skills. Each shader runs in the browser with a fake music signal and is checked for compile errors. A person filters by style, type, colour, music need and own tags, watches the shaders, and gives each one stars and tags.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Palette and type. Layout: filter rail on the left, card grid in the middle, full-screen viewer on top. */
+  :root {
+    color-scheme: dark;
+    --ink: #0d0f15;
+    --panel: #141822;
+    --panel-hi: #1c2230;
+    --line: #2a3144;
+    --text: #e7e9f0;
+    --muted: #8f98ae;
+    --accent: #ffb02e;
+    --accent-ink: #1c1300;
+    --music: #55c7f2;
+    --ok: #48c98c;
+    --warn: #f0a43a;
+    --bad: #ef5d5d;
+    --flat: #8a93a8;
+    --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--ink); color: var(--text); font: 14px/1.45 var(--sans);
+    display: grid; grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  h1, h2, h3, p { margin: 0; }
+
+  /* header */
+  .top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 14px 20px 10px; border-bottom: 1px solid var(--line); }
+  .top h1 { font-size: 20px; font-weight: 600; letter-spacing: 0.01em; }
+  .top .lede { color: var(--muted); max-width: 62ch; flex: 1 1 320px; text-wrap: balance; }
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .field { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; min-width: 0; }
+  .field:hover { border-color: #3a4560; }
+  input[type="search"].field { width: 220px; }
+  .btn { background: var(--panel-hi); border: 1px solid var(--line); border-radius: 6px; padding: 7px 12px; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  .btn[disabled] { opacity: 0.5; cursor: default; }
+  .only-narrow { display: none; }
+
+  /* summary strip */
+  .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 10px 20px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .bar { display: flex; height: 10px; width: min(420px, 100%); border-radius: 5px; overflow: hidden; background: var(--ink); flex: 0 1 420px; }
+  .bar button { border: 0; padding: 0; height: 100%; min-width: 2px; }
+  .bar button:hover { filter: brightness(1.25); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); }
+  .legend b { color: var(--text); font-family: var(--mono); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--flat); }
+  .s-ok { --c: var(--ok); } .s-static { --c: var(--warn); } .s-flat { --c: var(--flat); }
+  .s-blank { --c: #566079; } .s-error { --c: var(--bad); } .s-unknown { --c: #3a4156; }
+  .dot, .bar button { background: var(--c); }
+  .progress { margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 10px; }
+  .progress meter { width: 120px; height: 8px; }
+
+  /* layout */
+  .layout { display: grid; grid-template-columns: 268px minmax(0, 1fr); min-height: 0; }
+  #filters { overflow-y: auto; padding: 14px 16px 24px; border-right: 1px solid var(--line); background: var(--ink); }
+  #filters .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  #filters h2 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 16px 0 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chip { display: inline-flex; gap: 6px; align-items: baseline; padding: 3px 9px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); font-size: 12.5px; }
+  .chip:hover { border-color: #46517a; }
+  .chip i { font-style: normal; font-family: var(--mono); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .chip[aria-pressed="true"] i { color: var(--accent-ink); }
+  .chip.zero { opacity: 0.38; }
+  .chip.on-x { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .chip.on-x i { color: inherit; font-size: 14px; line-height: 1; }
+  .fgroup { border-top: 1px solid var(--line); padding: 6px 0 10px; }
+  .fgroup:first-of-type { border-top: 0; }
+  .fgroup summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); padding: 6px 0; }
+  .fgroup summary::-webkit-details-marker { display: none; }
+  .fgroup summary::before { content: "+"; font-family: var(--mono); width: 10px; }
+  .fgroup[open] summary::before { content: "-"; }
+  .fgroup .chips { margin-top: 4px; }
+  .sel { background: var(--accent); color: var(--accent-ink); border-radius: 999px; padding: 0 7px; font-family: var(--mono); font-size: 11px; letter-spacing: 0; }
+  .sel:empty { display: none; }
+  .active { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .active[hidden], .bulk[hidden] { display: none; }
+  .bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 12px; font-size: 12.5px; }
+  .bulk input { width: 150px; }
+  #bulk-note { color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
+  .tagbox { display: grid; gap: 8px; }
+  .tag-add { display: flex; gap: 6px; }
+  .tag-add input { flex: 1; min-width: 0; }
+  .style-pick { display: flex; gap: 10px; align-items: center; font-size: 12.5px; color: var(--muted); }
+  .style-pick select { flex: 1; min-width: 0; }
+  .inputs { display: grid; gap: 10px; }
+  .src-pick { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); }
+  .src-pick select { width: 100%; min-width: 0; color: var(--text); }
+  .src-pick small { font-size: 11.5px; }
+  .tag.removable { cursor: pointer; display: inline-flex; gap: 6px; align-items: center; border-color: var(--accent); color: var(--text); }
+  .tag.removable i { font-style: normal; color: var(--muted); }
+  .tag.removable:hover i { color: var(--bad); }
+  #main { overflow-y: auto; padding: 14px 20px 40px; }
+  .count { color: var(--muted); font-size: 12.5px; margin-bottom: 12px; font-variant-numeric: tabular-nums; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(206px, 1fr)); gap: 14px; }
+  .empty { color: var(--muted); padding: 40px 0; }
+
+  /* cards */
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; cursor: pointer; content-visibility: auto; contain-intrinsic-size: 206px 200px; }
+  .card:hover { border-color: var(--accent); }
+  .thumb { position: relative; aspect-ratio: 16 / 9; background-color: #000; background-repeat: no-repeat; }
+  .thumb canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .badge { position: absolute; top: 6px; font-size: 11px; font-weight: 500; padding: 1px 7px; border-radius: 4px; background: rgba(8, 9, 13, 0.82); border: 1px solid var(--c, var(--line)); color: var(--text); }
+  .badge.status { left: 6px; }
+  .badge.status.s-ok { display: none; }
+  .badge.note { right: 6px; --c: var(--music); color: var(--music); }
+  .meta { padding: 8px 10px 9px; display: grid; gap: 2px; }
+  .name { font-size: 13.5px; font-weight: 500; overflow-wrap: anywhere; min-height: 2.9em; }
+  .sub { font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .stars { font-size: 13px; letter-spacing: 1px; color: #384056; white-space: nowrap; }
+  .stars .on { color: var(--accent); }
+
+  /* viewer */
+  #viewer { position: fixed; inset: 0; z-index: 10; background: var(--ink); display: grid; grid-template-columns: minmax(0, 1fr) 380px; }
+  #viewer[hidden] { display: none; }
+  .v-main { display: flex; flex-direction: column; gap: 12px; padding: 16px; min-width: 0; min-height: 0; overflow-y: auto; }
+  .stage { flex: none; position: relative; width: min(100%, calc((100vh - 190px) * 16 / 9)); margin: 0 auto; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .stage canvas { width: 100%; height: 100%; display: block; }
+  .stage-msg { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--text); background: rgba(13, 15, 21, 0.9); }
+  .stage-msg[hidden] { display: none; }
+  .transport { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; }
+  .switch { display: inline-flex; align-items: center; gap: 8px; }
+  .switch[aria-pressed="true"] { border-color: var(--music); color: var(--music); }
+  .meters { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .meter { display: flex; align-items: center; gap: 6px; }
+  .meter span { width: 54px; height: 6px; background: var(--panel-hi); border-radius: 3px; overflow: hidden; display: block; }
+  .meter span i { display: block; height: 100%; background: var(--music); transform-origin: left; transform: scaleX(0); }
+  .hint { text-align: center; color: var(--muted); font-size: 12px; }
+  kbd { font-family: var(--mono); font-size: 11px; background: var(--panel-hi); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
+  .v-side { border-left: 1px solid var(--line); background: var(--panel); padding: 16px; overflow-y: auto; display: grid; align-content: start; gap: 16px; min-width: 0; }
+  .v-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+  .v-head h2 { font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+  .v-head p { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; font-family: var(--mono); }
+  .tags { display: flex; flex-wrap: wrap; gap: 5px; }
+  .tag { font-size: 11.5px; padding: 1px 8px; border-radius: 4px; background: var(--panel-hi); border: 1px solid var(--line); }
+  .tag.status { border-color: var(--c); color: var(--c); }
+  .tag.music { border-color: var(--music); color: var(--music); }
+  .rate { display: grid; gap: 8px; }
+  .rate-stars { display: flex; gap: 4px; align-items: center; }
+  .rate-stars button { background: none; border: 0; font-size: 30px; line-height: 1; padding: 0 2px; color: #3a4258; }
+  .rate-stars button.on { color: var(--accent); }
+  .rate-stars button:hover { transform: scale(1.12); }
+  .rate textarea { width: 100%; min-height: 56px; resize: vertical; background: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; }
+  .saved { font-size: 12px; color: var(--muted); min-height: 1.2em; }
+  .side h3, .v-side h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; margin-bottom: 8px; }
+  dl.facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; font-size: 12.5px; }
+  dl.facts dt { color: var(--muted); }
+  dl.facts dd { margin: 0; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .params { display: grid; gap: 10px; }
+  .param { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; font-size: 12.5px; }
+  .param label { overflow-wrap: anywhere; }
+  .param output { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  .param input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
+  .param.follow { opacity: 0.7; }
+  .param select { grid-column: 1 / -1; background: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+  pre.code, pre.err { margin: 0; padding: 10px; background: var(--ink); border: 1px solid var(--line); border-radius: 6px; font: 11.5px/1.5 var(--mono); overflow: auto; max-height: 320px; white-space: pre; }
+  pre.err { color: #ffb3b3; white-space: pre-wrap; overflow-wrap: anywhere; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  .desc { color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
+  .credit { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  .overlay { position: fixed; inset: 0; z-index: 20; background: rgba(8, 9, 13, 0.85); display: grid; place-items: center; padding: 16px; }
+  .overlay[hidden] { display: none; }
+  .sheet { width: min(560px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; display: grid; gap: 12px; }
+  .sheet textarea { width: 100%; height: 220px; background: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 8px; font: 11.5px/1.5 var(--mono); }
+  .sheet .row { display: flex; gap: 8px; justify-content: flex-end; }
+
+  @media (max-width: 880px) {
+    /* The page scrolls as a whole: title, search and summary scroll away. Only the Filters button stays. */
+    html, body { height: auto; }
+    body { display: block; }
+    .layout { display: block; }
+    #main { overflow: visible; padding: 12px 12px 84px; }
+    .top { padding: 12px 12px 8px; gap: 8px; }
+    .top { gap: 6px 12px; }
+    .top .lede { display: none; }
+    .tools { width: 100%; }
+    #grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .name { font-size: 13px; min-height: 2.6em; }
+    .sub { font-size: 11px; flex-wrap: wrap; }
+    .legend, #verify-note { display: none; }
+    .progress { width: 100%; }
+    .progress meter { flex: 1; width: auto; }
+    input[type="search"].field { width: auto; flex: 1 1 140px; }
+    .strip { padding: 8px 12px; gap: 8px 14px; }
+    #toggle-filters { position: fixed; right: 14px; bottom: 14px; z-index: 7; background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); }
+    .only-narrow { display: inline-block; }
+    #filters { position: fixed; z-index: 8; top: 0; bottom: 0; right: 0; width: min(88vw, 330px); transform: translateX(105%); border-left: 1px solid var(--line); transition: transform 0.15s; }
+    #filters.open { transform: none; }
+    .progress { margin-left: 0; }
+    #viewer { display: block; overflow-y: auto; }
+    .v-side { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+    .stage { width: 100%; }
+    .v-main { overflow: visible; }
+  }
+  @media (pointer: coarse) { .hint { display: none; } .rate-stars button { padding: 0 6px; } .btn { padding: 10px 14px; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .rate-stars button:hover { transform: none; } }
+</style>
+</head>
+<body>
+  <header class="top">
+    <h1>Shader lab</h1>
+    <p class="lede" id="lede">Loading shaders.</p>
+    <div class="tools">
+      <input id="q" class="field" type="search" placeholder="Search name, credit, code" aria-label="Search shaders">
+      <select id="sort" class="field" aria-label="Sort">
+        <option value="catalog">Sort: catalog order</option>
+        <option value="name">Sort: name</option>
+        <option value="rating">Sort: best rated</option>
+        <option value="unrated">Sort: unrated first</option>
+        <option value="library">Sort: library stars</option>
+        <option value="reaction">Sort: music reaction</option>
+        <option value="shuffle">Sort: shuffled</option>
+      </select>
+      <button class="btn only-narrow" id="toggle-filters" type="button">Filters</button>
+      <button class="btn" id="export" type="button">Export ratings</button>
+    </div>
+  </header>
+  <section class="strip" aria-label="Verification summary">
+    <div class="bar" id="bar" role="group" aria-label="Shaders by verification result"></div>
+    <div class="legend" id="legend"></div>
+    <div class="progress"><button class="btn" id="verify" type="button">Verify here</button><span id="verify-note"></span><span id="rated"></span><meter id="rated-meter" min="0" max="1" value="0"></meter></div>
+  </section>
+  <div class="layout">
+    <aside id="filters" aria-label="Filters"></aside>
+    <main id="main">
+      <div class="active" id="active" hidden></div>
+      <div class="bulk" id="bulk" hidden>
+        <span id="bulk-label"></span>
+        <input id="bulk-tag" class="field" list="tag-suggest" maxlength="24" placeholder="Tag name" aria-label="Tag for all shown shaders">
+        <button class="btn" id="bulk-add" type="button">Add tag</button>
+        <button class="btn" id="bulk-remove" type="button">Remove tag</button>
+        <span id="bulk-note" role="status"></span>
+      </div>
+      <div class="count" id="count"></div>
+      <div id="grid"></div>
+    </main>
+    <datalist id="tag-suggest"></datalist>
+  </div>
+
+  <div id="viewer" role="dialog" aria-modal="true" aria-label="Shader viewer" tabindex="-1" hidden>
+    <div class="v-main">
+      <div class="stage">
+        <canvas id="vcanvas"></canvas>
+        <div class="stage-msg" id="vmsg" hidden></div>
+      </div>
+      <div class="transport">
+        <button class="btn" id="prev" type="button" aria-label="Previous shader">Prev</button>
+        <button class="btn" id="play" type="button">Pause</button>
+        <button class="btn" id="restart" type="button">Restart</button>
+        <button class="btn switch" id="music" type="button" aria-pressed="true">Fake music: on</button>
+        <select class="field" id="res" aria-label="Render size">
+          <option value="360">360p</option>
+          <option value="540" selected>540p</option>
+          <option value="720">720p</option>
+        </select>
+        <button class="btn" id="next" type="button" aria-label="Next shader">Next</button>
+      </div>
+      <div class="meters" id="meters" aria-hidden="true"></div>
+      <p class="hint"><kbd>←</kbd> <kbd>→</kbd> change shader · <kbd>1</kbd>–<kbd>5</kbd> rate · <kbd>0</kbd> clear · <kbd>N</kbd> next unrated · <kbd>T</kbd> tag · <kbd>Space</kbd> pause · <kbd>M</kbd> music · <kbd>Esc</kbd> close</p>
+    </div>
+    <aside class="v-side" id="side"></aside>
+  </div>
+
+  <div class="overlay" id="sheet" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="Export ratings">
+      <h2 style="font-size:16px">Your ratings</h2>
+      <p class="credit" id="sheet-note"></p>
+      <textarea id="sheet-text" readonly></textarea>
+      <div class="row"><button class="btn" id="sheet-close" type="button">Close</button><button class="btn primary" id="sheet-copy" type="button">Copy</button></div>
+    </div>
+  </div>
+
+<script src="runtime.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

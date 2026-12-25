@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>Blender fixture exporter</Name>
+  <Version>1.0</Version>
+  <Author>MMV Skills</Author>
+ </Creator>
+ <Manufacturer>Blender</Manufacturer>
+ <Model>Synthwave Planet r1</Model>
+ <Type>Other</Type>
+ <Channel Name="QLC Control" Default="0">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="127">Release QLC control</Capability>
+  <Capability Min="128" Max="255">Take QLC control</Capability>
+ </Channel>
+ <Channel Name="vj_intensity" Default="128">
+  <Group Byte="0">Intensity</Group>
+  <Capability Min="0" Max="255">Intensity: 0 to 2</Capability>
+ </Channel>
+ <Channel Name="vj_cam" Default="0">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="0">CAM_0</Capability>
+  <Capability Min="1" Max="1">CAM_1</Capability>
+  <Capability Min="2" Max="2">CAM_2</Capability>
+  <Capability Min="3" Max="3">CAM_3</Capability>
+  <Capability Min="4" Max="4">CAM_4</Capability>
+  <Capability Min="5" Max="5">CAM_5</Capability>
+  <Capability Min="6" Max="6">CAM_6</Capability>
+  <Capability Min="7" Max="7">CAM_7</Capability>
+  <Capability Min="8" Max="8">CAM_8</Capability>
+  <Capability Min="9" Max="9">CAM_9</Capability>
+  <Capability Min="10" Max="10">CAM_10</Capability>
+  <Capability Min="11" Max="255">Reserved - no change</Capability>
+ </Channel>
+ <Channel Name="vj_cam_speed" Default="64">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Cam Speed: 0 to 4</Capability>
+ </Channel>
+ <Channel Name="vj_night" Default="0">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Night: 0 to 1</Capability>
+ </Channel>
+ <Channel Name="vj_fog" Default="89">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Fog: 0 to 1</Capability>
+ </Channel>
+ <Channel Name="vj_shock" Default="0">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="127">Idle / rearm</Capability>
+  <Capability Min="128" Max="255">Fire once</Capability>
+ </Channel>
+ <Channel Name="vj_meteor" Default="0">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="127">Idle / rearm</Capability>
+  <Capability Min="128" Max="255">Fire once</Capability>
+ </Channel>
+ <Channel Name="vj_bass" Default="0">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Bass: 0 to 1</Capability>
+ </Channel>
+ <Channel Name="vj_beat" Default="0">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Beat: 0 to 1</Capability>
+ </Channel>
+ <Channel Name="vj_eclipse" Default="0">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Eclipse: 0 to 1</Capability>
+ </Channel>
+ <Channel Name="vj_flamingos" Default="255">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Flamingos: 0 to 1</Capability>
+ </Channel>
+ <Channel Name="vj_fog_beat" Default="128">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Fog Beat: 0 to 1</Capability>
+ </Channel>
+ <Channel Name="vj_fog_glow" Default="76">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Fog Glow: 0 to 2</Capability>
+ </Channel>
+ <Channel Name="vj_fog_height" Default="31">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Fog Height: 1 to 200</Capability>
+ </Channel>
+ <Channel Name="vj_fog_hue" Default="0">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Fog Hue: 0 to 1</Capability>
+ </Channel>
+ <Channel Name="vj_fog_noise" Default="153">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Fog Noise: 0 to 1</Capability>
+ </Channel>
+ <Channel Name="vj_fog_scale" Default="64">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Fog Scale: 10 to 1000</Capability>
+ </Channel>
+ <Channel Name="vj_fog_speed" Default="64">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Fog Speed: 0 to 40</Capability>
+ </Channel>
+ <Channel Name="vj_grid" Default="255">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Grid: 0 to 1</Capability>
+ </Channel>
+ <Channel Name="vj_grid_speed" Default="38">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Grid Speed: 0 to 4</Capability>
+ </Channel>
+ <Channel Name="vj_haze" Default="255">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Haze: 0 to 1</Capability>
+ </Channel>
+ <Channel Name="vj_hue" Default="0">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Hue: 0 to 1</Capability>
+ </Channel>
+ <Channel Name="vj_level" Default="128">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Level: 0 to 1</Capability>
+ </Channel>
+ <Channel Name="vj_moon" Default="255">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Moon: 0 to 1</Capability>
+ </Channel>
+ <Channel Name="vj_moon_phase" Default="255">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Moon Phase: 0 to 1</Capability>
+ </Channel>
+ <Channel Name="vj_nebula" Default="255">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Nebula: 0 to 1</Capability>
+ </Channel>
+ <Channel Name="vj_pyramids" Default="255">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Pyramids: 0 to 1</Capability>
+ </Channel>
+ <Channel Name="vj_star_speed" Default="0">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Star Speed: 0 to 10</Capability>
+ </Channel>
+ <Channel Name="vj_stars" Default="255">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Stars: 0 to 1</Capability>
+ </Channel>
+ <Channel Name="vj_strobe" Default="0">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Strobe: 0 to 1</Capability>
+ </Channel>
+ <Channel Name="vj_sun" Default="255">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Sun: 0 to 1</Capability>
+ </Channel>
+ <Channel Name="vj_water" Default="255">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Water: 0 to 1</Capability>
+ </Channel>
+ <Mode Name="Full 33ch">
+  <Channel Number="0">QLC Control</Channel>
+  <Channel Number="1">vj_intensity</Channel>
+  <Channel Number="2">vj_cam</Channel>
+  <Channel Number="3">vj_cam_speed</Channel>
+  <Channel Number="4">vj_night</Channel>
+  <Channel Number="5">vj_fog</Channel>
+  <Channel Number="6">vj_shock</Channel>
+  <Channel Number="7">vj_meteor</Channel>
+  <Channel Number="8">vj_bass</Channel>
+  <Channel Number="9">vj_beat</Channel>
+  <Channel Number="10">vj_eclipse</Channel>
+  <Channel Number="11">vj_flamingos</Channel>
+  <Channel Number="12">vj_fog_beat</Channel>
+  <Channel Number="13">vj_fog_glow</Channel>
+  <Channel Number="14">vj_fog_height</Channel>
+  <Channel Number="15">vj_fog_hue</Channel>
+  <Channel Number="16">vj_fog_noise</Channel>
+  <Channel Number="17">vj_fog_scale</Channel>
+  <Channel Number="18">vj_fog_speed</Channel>
+  <Channel Number="19">vj_grid</Channel>
+  <Channel Number="20">vj_grid_speed</Channel>
+  <Channel Number="21">vj_haze</Channel>
+  <Channel Number="22">vj_hue</Channel>
+  <Channel Number="23">vj_level</Channel>
+  <Channel Number="24">vj_moon</Channel>
+  <Channel Number="25">vj_moon_phase</Channel>
+  <Channel Number="26">vj_nebula</Channel>
+  <Channel Number="27">vj_pyramids</Channel>
+  <Channel Number="28">vj_star_speed</Channel>
+  <Channel Number="29">vj_stars</Channel>
+  <Channel Number="30">vj_strobe</Channel>
+  <Channel Number="31">vj_sun</Channel>
+  <Channel Number="32">vj_water</Channel>
+ </Mode>
+</FixtureDefinition>

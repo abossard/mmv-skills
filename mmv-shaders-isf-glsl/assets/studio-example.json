@@ -1,0 +1,14 @@
+{
+  "title": "Rings and colour separation",
+  "labels": {"previous": "Generator", "current": "With effect"},
+  "duration": 8,
+  "bpm": 120,
+  "signals": {"level": "bass"},
+  "scenes": [
+    {
+      "name": "Rings",
+      "previous": "templates/T_Generator.fs",
+      "current": {"shader": "templates/T_Generator.fs", "finish": "templates/T_Effect.fs"}
+    }
+  ]
+}

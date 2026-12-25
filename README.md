@@ -49,6 +49,8 @@ git clone https://github.com/abossard/mmv-skills && cd mmv-skills
 
 ## Tools
 
+- [Blender → QLC+ fixture exporter](/Users/abossard/Desktop/projects/mmv-skills/tools/blender_qlc/README.md): generate a `.qxf` and matching Blender OSC interface from a saved scene's public control metadata; includes a tested planet example.
+
 - `python3 mmv-core/scripts/magicproj.py <cmd>`: commands are in `mmv-core/references/tooling.md`. `set` needs `-o OUT` or `--in-place`.
 - `python3 mmv-core/scripts/mmv_verify.py FILE`: static check. `--live --yes` loads the file into Magic (see Limits).
 - `python3 mmv-shaders-isf-glsl/scripts/isf_lint.py [--params] [--strict] X.fs`: shader lint.

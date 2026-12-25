@@ -7,3 +7,8 @@ catalog.tmp
 # generated test output
 *.magic
 frame*.png
+# Generated Blender demo copies (the exporter and fixture contract are tracked).
+examples/blender-qlc/*.blend*
+# shader gallery: generated catalog, verification, thumbnails and screenshots
+/tools/shader_gallery/out/
+/.work/

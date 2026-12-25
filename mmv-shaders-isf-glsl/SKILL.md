@@ -55,6 +55,12 @@ Magic 3.0b6 macOS arm64 compiled all 20 tested constructs: `tanh`, `2.0f`, `roun
 
 Older guidance (GLSL 1.20 profile, written against Magic 2.5 and earlier builds) lists these constructs as forbidden. Keep new shaders clean of them when they must also run in Magic 2.5; `isf_lint.py --strict` enforces it. Details and the full rule table: [references/glsl-compat.md](references/glsl-compat.md).
 
+## Compare shaders outside Magic
+
+Run `python3 scripts/isf_studio.py assets/studio-example.json` from this skill directory. Open the printed loopback URL. Play or scrub both shaders at the same instant, turn the finish on and off, and edit the shader on disk. A successful edit appears at the same playhead position. A compile error leaves the last working image visible and displays the compiler log.
+
+Use the example manifest to point each scene at its `current` and optional `previous` generator. Paths resolve relative to the manifest. Each side can specify a `shader` and a one-image `finish`. A scene can also list credited reference images and source URLs. The workbench supports scalar, menu, point and colour controls, local imported PNG textures, and a deterministic beat fixture. Use the Magic app and its Syphon program output for a live audio or MIDI soundcheck.
+
 ## Debug loop
 
 1. `isf_lint.py` (structure, forbidden constructs, param names).

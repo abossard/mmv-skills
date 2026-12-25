@@ -1,0 +1,427 @@
+{
+  "format": 1,
+  "model": "Synthwave Planet",
+  "manufacturer": "Blender",
+  "controls": [
+    {
+      "key": "vj_intensity",
+      "label": "Intensity",
+      "min": 0.0,
+      "max": 2.0,
+      "default": 1.0,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/intensity",
+      "channel": 2
+    },
+    {
+      "key": "vj_cam",
+      "label": "Cam",
+      "min": 0,
+      "max": 10,
+      "default": 0.0,
+      "kind": "enum",
+      "active": true,
+      "osc": "/vj/cam",
+      "choices": [
+        {
+          "value": 0,
+          "label": "CAM_0",
+          "object": "CAM_0"
+        },
+        {
+          "value": 1,
+          "label": "CAM_1",
+          "object": "CAM_1"
+        },
+        {
+          "value": 2,
+          "label": "CAM_2",
+          "object": "CAM_2"
+        },
+        {
+          "value": 3,
+          "label": "CAM_3",
+          "object": "CAM_3"
+        },
+        {
+          "value": 4,
+          "label": "CAM_4",
+          "object": "CAM_4"
+        },
+        {
+          "value": 5,
+          "label": "CAM_5",
+          "object": "CAM_5"
+        },
+        {
+          "value": 6,
+          "label": "CAM_6",
+          "object": "CAM_6"
+        },
+        {
+          "value": 7,
+          "label": "CAM_7",
+          "object": "CAM_7"
+        },
+        {
+          "value": 8,
+          "label": "CAM_8",
+          "object": "CAM_8"
+        },
+        {
+          "value": 9,
+          "label": "CAM_9",
+          "object": "CAM_9"
+        },
+        {
+          "value": 10,
+          "label": "CAM_10",
+          "object": "CAM_10"
+        }
+      ],
+      "channel": 3
+    },
+    {
+      "key": "vj_cam_speed",
+      "label": "Cam Speed",
+      "min": 0.0,
+      "max": 4.0,
+      "default": 1.0,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/cam_speed",
+      "channel": 4
+    },
+    {
+      "key": "vj_night",
+      "label": "Night",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.0,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/night",
+      "channel": 5
+    },
+    {
+      "key": "vj_fog",
+      "label": "Fog",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.35,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/fog",
+      "channel": 6
+    },
+    {
+      "key": "vj_shock",
+      "label": "Shock",
+      "min": 0.0,
+      "max": 1.5,
+      "default": 0.0,
+      "kind": "trigger",
+      "active": true,
+      "osc": "/vj/shock",
+      "channel": 7
+    },
+    {
+      "key": "vj_meteor",
+      "label": "Meteor",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.0,
+      "kind": "trigger",
+      "active": true,
+      "osc": "/vj/meteor",
+      "channel": 8
+    },
+    {
+      "key": "vj_bass",
+      "label": "Bass",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.0,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/bass",
+      "channel": 9
+    },
+    {
+      "key": "vj_beat",
+      "label": "Beat",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.0,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/beat",
+      "channel": 10
+    },
+    {
+      "key": "vj_eclipse",
+      "label": "Eclipse",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.0,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/eclipse",
+      "channel": 11
+    },
+    {
+      "key": "vj_flamingos",
+      "label": "Flamingos",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 1.0,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/flamingos",
+      "channel": 12
+    },
+    {
+      "key": "vj_fog_beat",
+      "label": "Fog Beat",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.5,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/fog_beat",
+      "channel": 13
+    },
+    {
+      "key": "vj_fog_glow",
+      "label": "Fog Glow",
+      "min": 0.0,
+      "max": 2.0,
+      "default": 0.6,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/fog_glow",
+      "channel": 14
+    },
+    {
+      "key": "vj_fog_height",
+      "label": "Fog Height",
+      "min": 1.0,
+      "max": 200.0,
+      "default": 25.0,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/fog_height",
+      "channel": 15
+    },
+    {
+      "key": "vj_fog_hue",
+      "label": "Fog Hue",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.0,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/fog_hue",
+      "channel": 16
+    },
+    {
+      "key": "vj_fog_noise",
+      "label": "Fog Noise",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.6,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/fog_noise",
+      "channel": 17
+    },
+    {
+      "key": "vj_fog_scale",
+      "label": "Fog Scale",
+      "min": 10.0,
+      "max": 1000.0,
+      "default": 260.0,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/fog_scale",
+      "channel": 18
+    },
+    {
+      "key": "vj_fog_speed",
+      "label": "Fog Speed",
+      "min": 0.0,
+      "max": 40.0,
+      "default": 10.0,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/fog_speed",
+      "channel": 19
+    },
+    {
+      "key": "vj_grid",
+      "label": "Grid",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 1.0,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/grid",
+      "channel": 20
+    },
+    {
+      "key": "vj_grid_speed",
+      "label": "Grid Speed",
+      "min": 0.0,
+      "max": 4.0,
+      "default": 0.6,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/grid_speed",
+      "channel": 21
+    },
+    {
+      "key": "vj_haze",
+      "label": "Haze",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 1.0,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/haze",
+      "channel": 22
+    },
+    {
+      "key": "vj_hue",
+      "label": "Hue",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.0,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/hue",
+      "channel": 23
+    },
+    {
+      "key": "vj_level",
+      "label": "Level",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.5,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/level",
+      "channel": 24
+    },
+    {
+      "key": "vj_moon",
+      "label": "Moon",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 1.0,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/moon",
+      "channel": 25
+    },
+    {
+      "key": "vj_moon_phase",
+      "label": "Moon Phase",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 1.0,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/moon_phase",
+      "channel": 26
+    },
+    {
+      "key": "vj_nebula",
+      "label": "Nebula",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 1.0,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/nebula",
+      "channel": 27
+    },
+    {
+      "key": "vj_pyramids",
+      "label": "Pyramids",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 1.0,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/pyramids",
+      "channel": 28
+    },
+    {
+      "key": "vj_star_speed",
+      "label": "Star Speed",
+      "min": 0.0,
+      "max": 10.0,
+      "default": 0.0,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/star_speed",
+      "channel": 29
+    },
+    {
+      "key": "vj_stars",
+      "label": "Stars",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 1.0,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/stars",
+      "channel": 30
+    },
+    {
+      "key": "vj_strobe",
+      "label": "Strobe",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.0,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/strobe",
+      "channel": 31
+    },
+    {
+      "key": "vj_sun",
+      "label": "Sun",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 1.0,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/sun",
+      "channel": 32
+    },
+    {
+      "key": "vj_water",
+      "label": "Water",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 1.0,
+      "kind": "continuous",
+      "active": true,
+      "osc": "/vj/water",
+      "channel": 33
+    }
+  ],
+  "revision": 1,
+  "hash": "37d141faebd0f0d7b5312c1308146f732ba3f932a8132d2e87c506f78ba2773b",
+  "source": {
+    "blend": "/Users/abossard/Desktop/projects/swift-vj/Tools/magic-blender-lab/scenes/synthwave_planet.blend",
+    "sha256": "769f22fb7e9c18dc75281308517389fd55348f792bcbf128fabe33df15c29878",
+    "scene": "Scene",
+    "scripts": {
+      "planet_runtime.py": "19532fa85c2c51c62a05338dacff3667fdf8ae570a4795b98652cb6a790ce0e0",
+      "synthwave_runtime.py": "9aefbe6ffa0ee0ca954e02108cbe8a261902200e7f37ff36dbbd66b35d70f11a"
+    }
+  }
+}

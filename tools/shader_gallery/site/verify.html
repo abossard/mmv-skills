@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<title>ShaderLab verify</title>
+<script src="runtime.js"></script>
+<script>
+  // Driven by verify.cjs: window.verifyAll() compiles and measures every shader and returns the results with thumbnail atlases.
+  const TW = 240, TH = 135, RW = 480, RH = 270, COLS = 10, PER_ATLAS = 100; // render at RW x RH, store thumbnails at TW x TH
+  window.verifyAll = async (onProgress) => {
+    const shaders = await (await fetch("shaders.json")).json();
+    let r = new ShaderLab.Renderer({ width: RW, height: RH });
+    const results = {}, atlases = [];
+    let atlas = null, ctx = null;
+    for (let i = 0; i < shaders.length; i++) {
+      if (i % PER_ATLAS === 0) {
+        atlas = document.createElement("canvas");
+        atlas.width = COLS * TW;
+        atlas.height = Math.ceil(Math.min(PER_ATLAS, shaders.length - i) / COLS) * TH;
+        ctx = atlas.getContext("2d");
+        ctx.fillStyle = "#000";
+        ctx.fillRect(0, 0, atlas.width, atlas.height);
+        atlases.push(atlas);
+      }
+      const cell = i % PER_ATLAS;
+      const spot = { ctx, x: (cell % COLS) * TW, y: Math.floor(cell / COLS) * TH, w: TW, h: TH };
+      let res = ShaderLab.verifyOne(r, shaders[i], spot);
+      if (r.gl.isContextLost()) {
+        r = new ShaderLab.Renderer({ width: RW, height: RH });
+        res = ShaderLab.verifyOne(r, shaders[i], spot);
+        if (r.gl.isContextLost()) { r = new ShaderLab.Renderer({ width: RW, height: RH }); res = { status: "error", error: "GPU context lost while rendering" }; }
+      }
+      res.atlas = Math.floor(i / PER_ATLAS);
+      res.cell = cell;
+      results[shaders[i].id] = res;
+      if (i % 20 === 19) { await new Promise((ok) => setTimeout(ok, 0)); onProgress(i + 1, shaders.length); }
+    }
+    return { results, atlases: atlases.map((a) => a.toDataURL("image/jpeg", 0.82)) };
+  };
+</script>

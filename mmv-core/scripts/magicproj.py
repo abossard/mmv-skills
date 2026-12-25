@@ -1064,8 +1064,8 @@ def _depths(scene):
 
 def _node_el(root, nid, plugin, scene_id=None, bypass=None, power=None, magic=False):
     e = ET.Element("Node", pluginName=plugin, magicNode="1" if magic else "0", disabled="0", bypassed="0",
-                   bypassParamUsed="1" if isinstance(bypass, tuple) else "0",
-                   powerParamUsed="1" if isinstance(power, tuple) else "0", dontRestart="0", id=str(nid))
+                   bypassParamUsed="0" if bypass is None else "1",
+                   powerParamUsed="0" if power is None else "1", dontRestart="0", id=str(nid))
     if scene_id is not None:
         e.set("sceneID", str(scene_id))
     ET.SubElement(e, "Children")
@@ -1260,11 +1260,11 @@ def _osascript(script, timeout=10):
 WINDOWS_SCRIPT = """set AppleScript's text item delimiters to linefeed
 set ws to {}
 tell application "System Events"
-    repeat with w in (every window of process "Magic")
-        set t to name of w
-        if t is not missing value then set end of ws to t
-    end repeat
+    set ns to name of every window of process "Magic"
 end tell
+repeat with t in ns
+    if contents of t is not missing value then set end of ws to contents of t
+end repeat
 return ws as text"""
 
 

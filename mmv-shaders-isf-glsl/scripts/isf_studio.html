@@ -1,0 +1,981 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ISF Studio</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font:
+          15px/1.45 "Inter",
+          "Helvetica Neue",
+          sans-serif;
+        color: #eeeae0;
+        background: #171a18;
+        --line: #404740;
+        --muted: #a8afa4;
+        --ink: #d6e6a0;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        max-width: 1800px;
+        margin: auto;
+        padding: 24px clamp(15px, 3vw, 52px) 55px;
+      }
+      h1,
+      h2,
+      p,
+      figure {
+        margin: 0;
+      }
+      header,
+      .bar,
+      .cap,
+      .inputs,
+      .transport,
+      .refline,
+      .tools {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      header {
+        justify-content: space-between;
+        border-bottom: 1px solid var(--line);
+        padding-bottom: 18px;
+      }
+      header small {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      h1 {
+        font:
+          400 clamp(32px, 4vw, 58px)/1.03 "Iowan Old Style",
+          Georgia,
+          serif;
+        letter-spacing: -0.045em;
+      }
+      h2 {
+        font-size: 15px;
+        line-height: 1.3;
+        font-weight: 500;
+      }
+      button,
+      select,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      button,
+      select {
+        background: #252a25;
+        border: 1px solid #50584c;
+        border-radius: 5px;
+        padding: 6px 10px;
+      }
+      button {
+        cursor: pointer;
+      }
+      button:hover,
+      select:hover {
+        border-color: var(--ink);
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      button:focus-visible,
+      select:focus-visible,
+      input:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--ink);
+        outline-offset: 3px;
+      }
+      input[type="range"] {
+        accent-color: var(--ink);
+        min-width: 0;
+      }
+      input[type="checkbox"] {
+        accent-color: var(--ink);
+      }
+      a {
+        color: var(--ink);
+        text-underline-offset: 3px;
+      }
+      .bar {
+        justify-content: space-between;
+        flex-wrap: wrap;
+        padding: 16px 0 12px;
+      }
+      .tools {
+        flex-wrap: wrap;
+        font-size: 13px;
+      }
+      .tools label,
+      .muted,
+      small {
+        color: var(--muted);
+      }
+      #scene {
+        font-weight: 600;
+      }
+      .boards {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 13px;
+      }
+      .boards:has(.tile[hidden]) {
+        grid-template-columns: 1fr;
+      }
+      .tile {
+        min-width: 0;
+      }
+      .viewport {
+        position: relative;
+        aspect-ratio: 16/9;
+        background: #060706;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        overflow: hidden;
+      }
+      canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .cap {
+        justify-content: space-between;
+        min-height: 35px;
+      }
+      .cap strong {
+        font-weight: 550;
+      }
+      .cap code,
+      #status,
+      time,
+      output {
+        font:
+          12px/1.35 ui-monospace,
+          "IBM Plex Mono",
+          monospace;
+        font-variant-numeric: tabular-nums;
+      }
+      .cap code,
+      #status {
+        color: var(--muted);
+      }
+      .transport {
+        background: #222722;
+        border-block: 1px solid var(--line);
+        margin-top: 13px;
+        padding: 12px 13px;
+        flex-wrap: wrap;
+      }
+      .transport #seek {
+        flex: 1 1 160px;
+        min-width: 100px;
+      }
+      .transport time {
+        min-width: 70px;
+      }
+      .transport label {
+        font-size: 13px;
+      }
+      .play {
+        background: var(--ink);
+        color: #172018;
+        border-color: var(--ink);
+        min-width: 77px;
+        font-weight: 650;
+      }
+      .inputs {
+        align-items: end;
+        flex-wrap: wrap;
+        margin: 18px 0 24px;
+        gap: 13px 22px;
+      }
+      .ctrl {
+        min-width: 125px;
+        flex: 1 1 130px;
+      }
+      .ctrl span {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 13px;
+      }
+      .ctrl output {
+        color: var(--muted);
+      }
+      .ctrl input[type="range"] {
+        width: 100%;
+        margin: 7px 0 0;
+      }
+      .lower {
+        display: grid;
+        grid-template-columns: minmax(240px, 420px) 1fr;
+        gap: 26px;
+        border-top: 1px solid var(--line);
+        padding-top: 18px;
+      }
+      .refline {
+        justify-content: space-between;
+        flex-wrap: wrap;
+        margin-bottom: 7px;
+      }
+      .reference img {
+        width: 100%;
+        max-height: 230px;
+        object-fit: contain;
+        display: block;
+        background: #0c0e0c;
+      }
+      .reference figcaption {
+        margin-top: 6px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      details {
+        margin: 5px 0 15px;
+      }
+      summary {
+        cursor: pointer;
+      }
+      #otherControls .ctrl {
+        max-width: 210px;
+      }
+      .error {
+        white-space: pre-wrap;
+        color: #ffc39e;
+        overflow: auto;
+        max-height: 155px;
+        font:
+          12px/1.4 ui-monospace,
+          monospace;
+      }
+      .empty {
+        padding: 2em;
+        color: var(--muted);
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 720px) {
+        .boards {
+          grid-template-columns: 1fr;
+        }
+        .lower {
+          grid-template-columns: 1fr;
+        }
+        .cap {
+          min-height: 29px;
+        }
+        body {
+          padding-top: 15px;
+        }
+        .tools {
+          gap: 8px;
+        }
+        .inputs {
+          gap: 10px 15px;
+        }
+        .ctrl {
+          flex-basis: 110px;
+        }
+        .bar {
+          align-items: start;
+        }
+        .viewport {
+          max-height: 46vh;
+        }
+        .reference img {
+          max-height: 185px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <small>ISF Studio</small>
+        <h1 id="title">Shader workbench</h1>
+      </div>
+      <button id="reload" title="Reload shader sources at the current frame">Reload sources</button>
+    </header>
+    <div class="bar">
+      <select id="scene" aria-label="Scene"></select>
+      <div class="tools">
+        <label
+          >Preview
+          <select id="resolution" aria-label="Render size">
+            <option value="320">320 px</option>
+            <option value="480" selected>480 px</option>
+            <option value="768">768 px</option>
+            <option value="1280">1280 px</option>
+            <option value="1920">1920 px</option>
+          </select></label
+        ><label id="finishLabel" hidden><input type="checkbox" id="finish" checked /> Stage finish</label
+        ><span role="status" aria-live="polite" id="status">Loading…</span>
+      </div>
+    </div>
+    <main>
+      <div class="boards">
+        <figure class="tile" id="tileCurrent">
+          <figcaption class="cap">
+            <strong id="labelCurrent">Current</strong><code id="hashCurrent"></code>
+          </figcaption>
+          <div class="viewport"><canvas id="current" aria-label="Current shader preview"></canvas></div>
+        </figure>
+        <figure class="tile" id="tilePrevious">
+          <figcaption class="cap">
+            <strong id="labelPrevious">Previous</strong><code id="hashPrevious"></code>
+          </figcaption>
+          <div class="viewport"><canvas id="previous" aria-label="Previous shader preview"></canvas></div>
+        </figure>
+      </div>
+      <div class="transport">
+        <button class="play" id="play" disabled>Play</button><time id="time">0.00 s</time
+        ><input
+          type="range"
+          id="seek"
+          min="0"
+          max="12"
+          step=".01"
+          value="0"
+          aria-label="Playhead seconds"
+        /><select id="fixture" aria-label="Audio fixture">
+          <option value="pulse">Beat loop</option>
+          <option value="kick">Single kick</option>
+          <option value="silence">Silence</option></select
+        ><label><input id="sound" type="checkbox" /> Audition sound</label>
+      </div>
+      <div class="inputs" id="mainControls"></div>
+      <pre class="error" role="alert" id="error" hidden></pre>
+      <div class="lower">
+        <figure class="reference" id="reference" hidden>
+          <div class="refline">
+            <strong>Artist reference</strong
+            ><select id="refSelect" aria-label="Reference image"></select>
+          </div>
+          <a id="refLink" target="_blank" rel="noopener noreferrer"
+            ><img id="poster" alt="" /><span id="missing" hidden>Open published reference ↗</span></a
+          >
+          <figcaption id="credit"></figcaption>
+        </figure>
+        <div>
+          <details id="more">
+            <summary>More shader inputs</summary>
+            <div class="inputs" id="otherControls"></div>
+          </details>
+          <small id="fixtureNote"
+            >Both previews receive the same time and fixture inputs. Sources refresh as you save.</small
+          >
+        </div>
+      </div>
+    </main>
+    <script>
+      "use strict";
+      const el = (id) => document.getElementById(id);
+      const VERT = "attribute vec2 pos; void main(){gl_Position=vec4(pos,0.,1.);}";
+      const state = {
+        manifest: null,
+        scene: null,
+        etag: null,
+        overrides: {},
+        time: 0,
+        playing: false,
+        last: 0,
+        epoch: 0,
+        loading: false,
+      };
+      function message(text, warning = "") {
+        el("status").textContent = text;
+        el("error").hidden = !warning;
+        el("error").textContent = warning;
+      }
+      function compile(gl, type, source) {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, source);
+        gl.compileShader(s);
+        return s;
+      }
+      class Preview {
+        constructor(canvas) {
+          this.canvas = canvas;
+          this.gl = canvas.getContext("webgl", {
+            alpha: false,
+            antialias: false,
+            preserveDrawingBuffer: true,
+          });
+          if (!this.gl || !this.gl.getExtension("OES_standard_derivatives"))
+            throw Error(
+              "This browser needs WebGL with standard derivatives. Enable hardware acceleration or try another browser.",
+            );
+          const gl = this.gl;
+          this.async = gl.getExtension("KHR_parallel_shader_compile");
+          this.buf = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+          this.tex = gl.createTexture();
+          this.fbo = gl.createFramebuffer();
+          this.resize(Number(el("resolution").value));
+          canvas.addEventListener("webglcontextlost", (e) => {
+            e.preventDefault();
+            pause();
+            message("WebGL context lost", "Reload the page to reconnect the renderer.");
+          });
+        }
+        resize(width) {
+          const gl = this.gl;
+          this.canvas.width = width;
+          this.canvas.height = Math.round((width * 9) / 16);
+          gl.bindTexture(gl.TEXTURE_2D, this.tex);
+          gl.texImage2D(
+            gl.TEXTURE_2D,
+            0,
+            gl.RGBA,
+            width,
+            this.canvas.height,
+            0,
+            gl.RGBA,
+            gl.UNSIGNED_BYTE,
+            null,
+          );
+          for (const dir of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
+            gl.texParameteri(gl.TEXTURE_2D, dir, gl.CLAMP_TO_EDGE);
+          for (const dir of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
+            gl.texParameteri(gl.TEXTURE_2D, dir, gl.LINEAR);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.tex, 0);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        }
+        async imageTexture(asset) {
+          const gl = this.gl;
+          const response = await fetch(asset.url);
+          if (!response.ok) throw Error("Couldn't load imported image " + asset.name);
+          // WebGL ignores its unpack flags for ImageBitmap. Set the orientation,
+          // alpha and color treatment explicitly at the point the PNG is decoded.
+          const bitmap = await createImageBitmap(await response.blob(), {
+            imageOrientation: "flipY",
+            premultiplyAlpha: "none",
+            colorSpaceConversion: "none",
+          });
+          const texture = gl.createTexture();
+          try {
+            if (bitmap.width !== asset.size[0] || bitmap.height !== asset.size[1])
+              throw Error("Imported image dimensions changed: " + asset.name);
+            if (Math.max(...asset.size) > gl.getParameter(gl.MAX_TEXTURE_SIZE))
+              throw Error("Imported image exceeds the GPU texture size limit: " + asset.name);
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, texture);
+            gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+            for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
+              gl.texParameteri(gl.TEXTURE_2D, wrap, gl.CLAMP_TO_EDGE);
+            for (const filter of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
+              gl.texParameteri(gl.TEXTURE_2D, filter, gl.LINEAR);
+            return texture;
+          } catch (error) {
+            gl.deleteTexture(texture);
+            throw error;
+          } finally {
+            bitmap.close();
+          }
+        }
+        async program(spec) {
+          const gl = this.gl,
+            vs = compile(gl, gl.VERTEX_SHADER, VERT),
+            fs = compile(gl, gl.FRAGMENT_SHADER, spec.source),
+            p = gl.createProgram();
+          gl.attachShader(p, vs);
+          gl.attachShader(p, fs);
+          gl.linkProgram(p);
+          const images = [];
+          try {
+            if (this.async)
+              while (!gl.getProgramParameter(p, this.async.COMPLETION_STATUS_KHR))
+                await new Promise((r) => setTimeout(r, 20));
+            if (!gl.getProgramParameter(p, gl.LINK_STATUS))
+              throw Error(spec.name + "\n" + (gl.getShaderInfoLog(fs) || gl.getProgramInfoLog(p)));
+            const pins = {};
+            for (const name of [
+              "TIME",
+              "TIMEDELTA",
+              "FRAMEINDEX",
+              "PASSINDEX",
+              "RENDERSIZE",
+              ...spec.inputs.map((i) => i.NAME),
+            ])
+              pins[name] = gl.getUniformLocation(p, name);
+            const firstImport = Number(spec.inputs.some((input) => input.TYPE === "image"));
+            const imports = spec.imports || [];
+            if (firstImport + imports.length > gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS))
+              throw Error("Too many imported textures for this GPU: " + spec.name);
+            for (const asset of imports) {
+              const texture = await this.imageTexture(asset);
+              images.push({
+                texture,
+                unit: firstImport + images.length,
+                size: asset.size,
+                samplerPin: gl.getUniformLocation(p, asset.name),
+                sizePin: gl.getUniformLocation(p, "studioImageSize_" + asset.name),
+              });
+            }
+            return { p, inputs: spec.inputs, images, pins, position: gl.getAttribLocation(p, "pos") };
+          } catch (error) {
+            for (const image of images) gl.deleteTexture(image.texture);
+            gl.deleteProgram(p);
+            throw error;
+          } finally {
+            gl.deleteShader(vs);
+            gl.deleteShader(fs);
+          }
+        }
+        async build(side) {
+          const graph = { generator: await this.program(side.generator) };
+          try {
+            if (side.finish) graph.finish = await this.program(side.finish);
+            return graph;
+          } catch (e) {
+            this.dispose(graph);
+            throw e;
+          }
+        }
+        dispose(graph) {
+          for (const item of Object.values(graph || {})) {
+            for (const image of item.images) this.gl.deleteTexture(image.texture);
+            this.gl.deleteProgram(item.p);
+          }
+        }
+        draw(graph, values, stage) {
+          if (!graph) return;
+          const gl = this.gl,
+            finish = stage && graph.finish;
+          const pass = (prog, target, texture) => {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+            gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+            gl.useProgram(prog.p);
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+            gl.enableVertexAttribArray(prog.position);
+            gl.vertexAttribPointer(prog.position, 2, gl.FLOAT, false, 0, 0);
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, texture);
+            const pins = prog.pins;
+            gl.uniform2f(pins.RENDERSIZE, this.canvas.width, this.canvas.height);
+            gl.uniform1f(pins.TIME, state.time);
+            gl.uniform1f(pins.TIMEDELTA, 1 / 60);
+            gl.uniform1i(pins.FRAMEINDEX, Math.floor(state.time * 60));
+            gl.uniform1i(pins.PASSINDEX, 0);
+            for (const input of prog.inputs) {
+              const loc = pins[input.NAME],
+                v = values[input.NAME] ?? input.DEFAULT;
+              if (loc === null) continue;
+              if (input.TYPE === "float") gl.uniform1f(loc, v);
+              else if (input.TYPE === "image") gl.uniform1i(loc, 0);
+              else if (input.TYPE === "long" || input.TYPE === "bool") gl.uniform1i(loc, Number(v));
+              else if (input.TYPE === "point2D") gl.uniform2fv(loc, v);
+              else if (input.TYPE === "color") gl.uniform4fv(loc, v);
+            }
+            for (const image of prog.images) {
+              gl.activeTexture(gl.TEXTURE0 + image.unit);
+              gl.bindTexture(gl.TEXTURE_2D, image.texture);
+              gl.uniform1i(image.samplerPin, image.unit);
+              gl.uniform2fv(image.sizePin, image.size);
+            }
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            gl.activeTexture(gl.TEXTURE0);
+          };
+          pass(graph.generator, finish ? this.fbo : null, null);
+          if (finish) pass(finish, null, this.tex);
+        }
+      }
+      const views = {},
+        graphs = {};
+      let lastDraw = 0,
+        raf = 0,
+        table = [],
+        audioCtx = null,
+        audioNode = null,
+        audioBuffer = null;
+      function fixtureAt(t) {
+        const bpm = state.manifest.bpm || 120,
+          beat = (t * bpm) / 60,
+          n = Math.floor(beat),
+          p = beat - n,
+          h = (2 * beat) % 1;
+        const kind = el("fixture").value;
+        if (kind === "silence")
+          return { time: t, kick: 0, bass: 0, snare: 0, hats: 0, energy: 0, width: 0.5, phase: p };
+        if (kind === "kick") {
+          const a = t < 0.3 ? 0 : Math.exp(-12 * (t - 0.3));
+          return {
+            time: t,
+            kick: a,
+            bass: 0.55 * a,
+            snare: 0,
+            hats: 0,
+            energy: 0.6 * a,
+            width: 0.5,
+            phase: p,
+          };
+        }
+        const kick = Math.exp(-8 * p),
+          snare = (n % 2) * Math.exp(-10 * p),
+          hats = Math.exp(-11 * h);
+        return {
+          time: t,
+          kick,
+          bass: 0.2 + 0.57 * kick,
+          snare,
+          hats,
+          energy: 0.33 + 0.42 * kick + 0.15 * snare,
+          width: 0.49 + 0.13 * Math.sin(beat * 0.8),
+          phase: p,
+        };
+      }
+      function advanceMass(position, velocity, frequency, damping, target, impulse) {
+        const step = frequency / 120;
+        const speed =
+          (velocity + step * (target - position) + impulse) / (1 + 2 * damping * step + step * step);
+        const boundedVelocity = Math.max(-1, Math.min(1, speed));
+        return [Math.max(-1, Math.min(1, position + step * boundedVelocity)), boundedVelocity];
+      }
+
+      function remakeFixture() {
+        // Sampling in advance makes a scrub to a given time reproduce the same
+        // mass positions, even if playback previously ran backwards or was paused.
+        table = [];
+        let stem = 0,
+          stemVelocity = 0,
+          tip = 0,
+          tipVelocity = 0,
+          previousKick = 0;
+        const fps = 120,
+          silent = el("fixture").value === "silence";
+        for (let frame = 0; frame <= Math.ceil(duration() * fps); frame++) {
+          const signals = fixtureAt(frame / fps);
+          const impulse = 1.65 * Math.max(0, signals.kick - previousKick);
+          const previousStem = stem;
+          [stem, stemVelocity] = advanceMass(stem, stemVelocity, 11, 0.36, 0.2 * signals.bass, impulse);
+          [tip, tipVelocity] = advanceMass(tip, tipVelocity, 14, 0.32, 1.24 * previousStem, 0);
+          previousKick = signals.kick;
+          table.push({
+            ...signals,
+            beatPulse: silent ? 0 : Math.exp(-7 * signals.phase),
+            mass1: stem,
+            mass2: tip,
+            velocity1: stemVelocity,
+            velocity2: tipVelocity,
+          });
+        }
+        audioBuffer = null;
+        restartAudio();
+      }
+
+      function duration() {
+        return Math.min(300, Math.max(0.25, Number(state.manifest?.duration) || 12));
+      }
+      function inputsAt() {
+        const i = Math.min(table.length - 1, Math.floor(state.time * 120)),
+          f = table[i] || {};
+        const vs = {};
+        for (const [pin, role] of Object.entries({ ...state.manifest.signals, ...state.scene?.signals }))
+          if (role in f) vs[pin] = role === "time" ? state.time : f[role];
+        return Object.assign(vs, state.overrides);
+      }
+      function draw() {
+        el("seek").value = state.time;
+        el("time").textContent = state.time.toFixed(2) + " s";
+        if (!state.manifest) return;
+        const values = inputsAt();
+        for (const key of ["current", "previous"])
+          views[key]?.draw(graphs[key], values, el("finish").checked);
+      }
+      function loop(now) {
+        raf = 0;
+        if (!state.playing) return;
+        state.time = (state.time + (now - state.last) / 1000) % duration();
+        state.last = now;
+        if (now - lastDraw > 15) {
+          draw();
+          lastDraw = now;
+        }
+        raf = requestAnimationFrame(loop);
+      }
+      function pause() {
+        state.playing = false;
+        cancelAnimationFrame(raf);
+        el("play").textContent = "Play";
+        stopAudio();
+      }
+      function stopAudio() {
+        if (audioNode) {
+          try {
+            audioNode.stop();
+          } catch {}
+          audioNode = null;
+        }
+      }
+      function restartAudio() {
+        stopAudio();
+        if (!state.playing || !el("sound").checked || !audioCtx || el("fixture").value === "silence") return;
+        if (!audioBuffer) {
+          const sr = 22050,
+            buf = audioCtx.createBuffer(1, Math.ceil(duration() * sr), sr),
+            data = buf.getChannelData(0);
+          const bpm = state.manifest.bpm || 120,
+            beat = 60 / bpm;
+          let random = 12345;
+          for (let i = 0; i < data.length; i++) {
+            const t = i / sr,
+              one = el("fixture").value === "kick",
+              age = one ? t - 0.3 : t % beat;
+            if (age < 0) continue;
+            const drum =
+              0.23 * Math.exp(-age * 14) * Math.sin(2 * Math.PI * (48 * age + 3 * (1 - Math.exp(-age * 22))));
+            random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
+            const noise = random / 2147483648 - 1;
+            data[i] =
+              drum +
+              (one
+                ? 0
+                : noise *
+                  (0.048 * Math.exp(-(t % (beat / 2)) * 95) +
+                    0.09 * (Math.floor(t / beat) % 2) * Math.exp(-age * 26)));
+          }
+          audioBuffer = buf;
+        }
+        audioNode = audioCtx.createBufferSource();
+        audioNode.buffer = audioBuffer;
+        audioNode.loop = true;
+        audioNode.connect(audioCtx.destination);
+        audioNode.start(0, state.time % duration());
+      }
+      async function resume() {
+        if (!graphs.current) return;
+        state.playing = true;
+        state.last = performance.now();
+        el("play").textContent = "Pause";
+        raf = requestAnimationFrame(loop);
+        if (el("sound").checked) {
+          audioCtx ??= new AudioContext();
+          await audioCtx.resume();
+          restartAudio();
+        }
+      }
+      function label(s) {
+        return s.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());
+      }
+      function controls() {
+        const main = el("mainControls"),
+          other = el("otherControls");
+        main.replaceChildren();
+        other.replaceChildren();
+        const names = new Map();
+        for (const key of ["current", "previous"])
+          for (const part of ["generator", "finish"])
+            for (const input of state.scene[key]?.[part]?.inputs || [])
+              if (input.TYPE !== "image" && !names.has(input.NAME)) names.set(input.NAME, input);
+        const signals = { ...state.manifest.signals, ...state.scene.signals };
+        const explicit = state.scene.controls || state.manifest.controls;
+        const primary = explicit || [...names.keys()].filter((n) => !(n in signals)).slice(0, 6);
+        for (const name of [...new Set([...primary, ...names.keys()])]) {
+          const input = names.get(name);
+          if (!input || name in signals) continue;
+          const box = document.createElement("label");
+          box.className = "ctrl";
+          const line = document.createElement("span"),
+            out = document.createElement("output");
+          line.textContent = input.LABEL || label(name);
+          line.append(out);
+          box.append(line);
+          const val = state.overrides[name] ?? input.DEFAULT;
+          if (input.TYPE === "long" && Array.isArray(input.VALUES)) {
+            const menu = document.createElement("select");
+            menu.setAttribute("aria-label", input.LABEL || label(name));
+            input.VALUES.forEach((value, index) =>
+              menu.add(new Option(input.LABELS?.[index] || String(value), String(value))),
+            );
+            menu.value = String(val);
+            menu.onchange = () => {
+              state.overrides[name] = Number(menu.value);
+              draw();
+            };
+            box.append(menu);
+          } else if (input.TYPE === "point2D" || input.TYPE === "color") {
+            for (let i = 0; i < val.length; i++) {
+              const slider = document.createElement("input");
+              slider.type = "range";
+              slider.setAttribute("aria-label", name + " " + (i + 1));
+              slider.min = Array.isArray(input.MIN) ? input.MIN[i] : 0;
+              slider.max = Array.isArray(input.MAX) ? input.MAX[i] : 1;
+              slider.step = 0.005;
+              slider.value = val[i];
+              slider.oninput = () => {
+                const next = Array.from(state.overrides[name] ?? val);
+                next[i] = Number(slider.value);
+                state.overrides[name] = next;
+                draw();
+              };
+              box.append(slider);
+            }
+          } else {
+            const ui = document.createElement("input");
+            ui.setAttribute("aria-label", input.LABEL || label(name));
+            if (input.TYPE === "bool") {
+              ui.type = "checkbox";
+              ui.checked = Boolean(val);
+            } else {
+              ui.type = "range";
+              ui.min = input.MIN ?? 0;
+              ui.max = input.MAX ?? Math.max(1, val);
+              ui.step = input.TYPE === "long" ? 1 : Math.max(0.0001, (Number(ui.max) - Number(ui.min)) / 500);
+              ui.value = val;
+              out.textContent = Number(val).toFixed(input.TYPE === "long" ? 0 : 2);
+            }
+            ui.oninput = () => {
+              state.overrides[name] = input.TYPE === "bool" ? ui.checked : Number(ui.value);
+              if (input.TYPE !== "bool")
+                out.textContent = Number(ui.value).toFixed(input.TYPE === "long" ? 0 : 2);
+              draw();
+            };
+            box.append(ui);
+          }
+          (primary.includes(name) ? main : other).append(box);
+        }
+        el("more").hidden = !other.children.length;
+      }
+      function reference() {
+        const refs = state.scene.references || [],
+          selector = el("refSelect");
+        el("reference").hidden = !refs.length;
+        if (!refs.length) return;
+        const previous = selector.value;
+        selector.replaceChildren(...refs.map((r, i) => new Option(r.title, i)));
+        selector.value = Number(previous) < refs.length ? previous || 0 : 0;
+        selector.hidden = refs.length < 2;
+        function show() {
+          const r = refs[Number(selector.value)] || refs[0];
+          el("credit").textContent = r.title + " · " + r.credit;
+          el("refLink").href = r.url;
+          const image = el("poster");
+          image.hidden = !r.image;
+          el("missing").hidden = Boolean(r.image);
+          image.onerror = () => {
+            image.hidden = true;
+            el("missing").hidden = false;
+          };
+          image.alt = r.alt || r.title;
+          if (r.image) image.src = r.image;
+        }
+        selector.onchange = show;
+        show();
+      }
+      async function loadScene(force = false) {
+        if (state.loading && !force) return;
+        const id = el("scene").value,
+          epoch = ++state.epoch;
+        state.loading = true;
+        const first = !graphs.current;
+        if (force || first) message("Reading sources…");
+        const created = {};
+        try {
+          const headers = !force && state.etag ? { "If-None-Match": state.etag } : {};
+          const res = await fetch("/api/scenes/" + id, { headers, cache: "no-store" });
+          if (epoch !== state.epoch || id !== el("scene").value || res.status === 304) return;
+          const spec = await res.json();
+          if (!res.ok) throw Error(spec.error || res.statusText);
+          const tag = res.headers.get("ETag");
+          if (tag === state.etag && !force) return;
+          state.etag = tag;
+          message("Compiling…");
+          for (const key of ["current", "previous"]) {
+            if (!spec[key]) continue;
+            views[key] ??= new Preview(el(key));
+            created[key] = await views[key].build(spec[key]);
+            if (epoch !== state.epoch || id !== el("scene").value) return;
+          }
+          for (const key of ["current", "previous"]) {
+            views[key]?.dispose(graphs[key]);
+            graphs[key] = created[key];
+            delete created[key];
+          }
+          state.scene = spec;
+          el("tilePrevious").hidden = !graphs.previous;
+          el("finishLabel").hidden = !(graphs.current?.finish || graphs.previous?.finish);
+          for (const key of ["current", "previous"]) {
+            const suffix = key === "current" ? "Current" : "Previous";
+            el("label" + suffix).textContent = spec.labels?.[key] || state.manifest.labels?.[key] || suffix;
+            el("hash" + suffix).textContent = spec[key]?.generator.hash || "";
+          }
+          controls();
+          reference();
+          draw();
+          el("play").disabled = false;
+          message("Sources current");
+        } catch (error) {
+          if (epoch === state.epoch)
+            message(
+              graphs.current ? "Edit failed · previous render retained" : "Preview unavailable",
+              String(error.message || error),
+            );
+        } finally {
+          for (const key in created) views[key].dispose(created[key]);
+          if (epoch === state.epoch) state.loading = false;
+        }
+      }
+      el("scene").onchange = () => {
+        state.overrides = {};
+        state.etag = null;
+        loadScene(true);
+      };
+      el("seek").oninput = () => {
+        state.time = Number(el("seek").value);
+        state.last = performance.now();
+        restartAudio();
+        draw();
+      };
+      el("reload").onclick = () => loadScene(true);
+      el("finish").onchange = draw;
+      el("resolution").onchange = () => {
+        Object.values(views).forEach((v) => v.resize(Number(el("resolution").value)));
+        draw();
+      };
+      el("fixture").onchange = () => {
+        remakeFixture();
+        draw();
+      };
+      el("play").onclick = () => (state.playing ? pause() : resume());
+      el("sound").onchange = async () => {
+        if (el("sound").checked) {
+          audioCtx ??= new AudioContext();
+          await audioCtx.resume();
+        }
+        restartAudio();
+      };
+      window.addEventListener("keydown", (e) => {
+        if (e.code === "Space" && e.target === document.body) {
+          e.preventDefault();
+          el("play").click();
+        }
+      });
+      (async () => {
+        state.manifest = await (await fetch("/api/manifest")).json();
+        const m = state.manifest;
+        el("title").textContent = m.title || "Shader workbench";
+        document.title = el("title").textContent + " · ISF Studio";
+        el("scene").replaceChildren(...m.scenes.map((n, i) => new Option(n, i)));
+        el("seek").max = duration();
+        remakeFixture();
+        await loadScene(true);
+        setInterval(() => {
+          if (!document.hidden && !state.loading) loadScene();
+        }, 1700);
+      })().catch((e) => message("Studio unavailable", e.message));
+    </script>
+  </body>
+</html>
