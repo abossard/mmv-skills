@@ -45,8 +45,9 @@ class Report:
                  f"Referenced files that do not exist: {', '.join(missing) or 'none'}", "",
                  f"Magic crashes during this run: {len(crashed)} {', '.join(crashed)}", "", "## Instruments", ""]
         lines += [f"- {status} `{name}`: {plain(numbers)}" for name, status, numbers in self.proofs]
-        lines += ["", "## Gates", "", "| # | Gate | Result |", "|---|---|---|"]
-        lines += [f"| {n} | {title} | {status} |" for n, title, status, _ in self.gates]
+        lines += ["", "## Gates", "", "| # | Gate | Result | Missed target |", "|---|---|---|---|"]
+        lines += [f"| {n} | {title} | {status} | {'; '.join(numbers.get('missed', []))} |"
+                  for n, title, status, numbers in self.gates]
         lines += [""] + [f"### Gate {n}: {status}\n\n```json\n{plain(numbers)}\n```\n"
                          for n, _, status, numbers in self.gates]
         (self.folder / "report.md").write_text("\n".join(lines))

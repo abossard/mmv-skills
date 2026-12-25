@@ -14,7 +14,7 @@ import director
 import magicproj as m
 
 from . import REPO
-from .measures import LOADS, shrink
+from .measures import shrink
 
 
 class Audio:
@@ -170,7 +170,6 @@ class Take:
 
 def watch(syphon, seconds, each=None, keep=False):
     """`each(t)` runs about every frame with t = seconds since the start."""
-    LOADS.append(os.getloadavg()[0])
     seen, t0 = [], time.monotonic()
     while (t := time.monotonic() - t0) < seconds:
         if each:

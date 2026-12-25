@@ -130,7 +130,7 @@ class SoftChanges(unittest.TestCase):
         for name, (stage, status, blind) in cases.items():
             ctx = {"looks": names, "means": [np.full((v.H, v.W, 3), n / 20) for n in range(10)],
                    "motion": [0.5 if n in stage.busy else 0.0 for n in range(10)]}
-            with self.subTest(name), mock.patch.object(v.os, "getloadavg", lambda: (1.0, 1.0, 1.0)):
+            with self.subTest(name):
                 got, numbers = gates_show.gate5(stage, ctx)
                 self.assertEqual((got, len(numbers["pairs_that_cannot_detect_a_cut"])), (status, blind))
 
@@ -167,15 +167,22 @@ class Verdicts(unittest.TestCase):
             with self.subTest(ok=ok, caught=caught):
                 self.assertEqual(v.verdict(ok, caught)[0], status)
 
-    def test_timing_on_a_busy_machine_proves_nothing(self):
-        saved, real = v.MAX_LOAD, v.os.getloadavg
-        try:
-            for load, status in ((2.0, "FAIL"), (40.0, "NOT PROVEN")):
-                with self.subTest(load=load):
-                    v.os.getloadavg = lambda: (load, load, load)
-                    self.assertEqual(v.under_load(lambda: ("FAIL", {}))()[0], status)
-        finally:
-            v.MAX_LOAD, v.os.getloadavg = saved, real
+    def test_gate4_compares_the_frame_rate_with_its_target_only(self):
+        rig = SimpleNamespace(driver=SimpleNamespace(values={}), syphon=SimpleNamespace(size=gates_show.SIZE),
+                              show=lambda *a, **k: None, watch=lambda *a: None, restore=lambda: None)
+        for fps, status, missed in ((60.0, "PASS", 0), (40.0, "FAIL", 5)):              # 2 looks and 3 transitions
+            ctx = {"looks": ["a", "b"], "means": [np.full((v.H, v.W, 3), x) for x in (0.0, 1.0)], "motion": [0, 0]}
+            rates = iter([(fps, fps)] * 5 + [(9.0, 9.0)])                               # the heavy shader is last
+            with self.subTest(fps=fps), mock.patch.object(gates_show, "fps_stats", lambda *a: next(rates)), \
+                    mock.patch.object(gates_show, "open_negative", lambda *a: None), \
+                    mock.patch.object(gates_show.build.os, "getloadavg", lambda: (60.0, 60.0, 60.0)):
+                got, numbers = gates_show.gate4(rig, ctx)
+                self.assertEqual((got, len(numbers["missed"])), (status, missed))
+
+    def test_a_late_cut_names_its_target(self):
+        for delay, missed in ((0.05, 0), (0.2, 1), (-0.1, 1), (None, 1)):
+            with self.subTest(delay=delay):
+                self.assertEqual(len(gates_show.late("cue", delay, -0.03)), missed)
 
 
 if __name__ == "__main__":

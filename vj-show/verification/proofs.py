@@ -11,7 +11,7 @@ from .devices import Driver, Receiver, Syphon, watch
 from .iris import flashes
 from .magic import SIZE, shader
 from .measures import (H, LEVEL_R, REACT_MARGIN, REACT_R, W, audio_features, follow_score, hold, jump_limit, jumps,
-                       picture_features, reaction, smoothstep, under_load, verdict, word_score)
+                       picture_features, reaction, smoothstep, verdict, word_score)
 
 SERVER = """
 import time, numpy as np, syphon, Metal
@@ -52,7 +52,6 @@ def prove_osc(folder, audio):
     return "PASS" if same else "FAIL", {"addresses": len(got)}
 
 
-@under_load
 def prove_syphon(folder, audio):
     """Syphon reader against a 1920x1080, 60 fps server of its own (colours, rate, blinking seen)."""
     process = subprocess.Popen([PYTHON, "-c", SERVER])

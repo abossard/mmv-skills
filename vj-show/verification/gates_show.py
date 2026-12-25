@@ -16,7 +16,7 @@ from .devices import Playback, Receiver, watch
 from .iris import flashes
 from .magic import (NO_SAFETY, SHOW, SIZE, dialogs, dismiss, looks, sheet, test_look, test_project)
 from .measures import (CUT_LATE, JUMP, LEVEL_R, MIN_FPS, REACT_MARGIN, REACT_R, far_pairs, follow_score, hold,
-                       jump_limit, jumps, locate_waveform, picture_ok, smoothstep, soft_pairs, under_load, verdict)
+                       jump_limit, jumps, locate_waveform, picture_ok, smoothstep, soft_pairs, verdict)
 from .songs import duration, excerpt, kick_drop, samples, songs
 
 CUT_PAIRS = 3           # gate 5: pairs that must show a forced cut
@@ -90,7 +90,6 @@ def gate2(rig, ctx):
                    control=error, reopen_error=rig.restore())
 
 
-@under_load
 def gate3(rig, ctx):
     """Every look reacts to the sound."""
     if not ctx.get("deaf_without_restart"):
@@ -122,7 +121,6 @@ def fps_stats(rig, take):
     return round(min(float(np.median(held[i:i + 20])) for i in range(0, max(1, len(held) - 19), 20)), 1), take.fps
 
 
-@under_load
 def gate4(rig, ctx):
     """Frame rate at 1920x1080."""
     a, b = far_pairs(look_means(rig, ctx), 1)[0]
@@ -143,8 +141,9 @@ def gate4(rig, ctx):
     table = [{"what": w, "fps": f, "syphon_fps": round(s, 1)} for w, f, s in rows]
     if any(f is None for _, f, _ in rows):
         return "NOT PROVEN", {"reason": "no /vj/fps from Magic", "rows": table}
-    return verdict(size == SIZE and all(f >= MIN_FPS for _, f, _ in rows), heavy is not None and heavy < MIN_FPS,
-                   size=size, rows=table, heavy_look_fps=heavy, heavy_look_syphon_fps=round(seen, 1), heavy_error=error,
+    missed = [f"{w}: {f} frames per second, target {MIN_FPS}" for w, f, _ in rows if f < MIN_FPS]
+    missed += [f"size {size}, target {SIZE}"] if size != SIZE else []
+    return verdict(not missed, heavy is not None and heavy < MIN_FPS, missed=missed, size=size, rows=table, heavy_look_fps=heavy, heavy_look_syphon_fps=round(seen, 1), heavy_error=error,
                    reopen_error=reopen)
 
 
@@ -163,7 +162,6 @@ def baseline(rig, n):
     return rig.watch(3).small
 
 
-@under_load
 def gate5(rig, ctx):
     """Soft changes: no jump at any transition."""
     rows, control = [], []
@@ -278,11 +276,17 @@ def drop_from_files(rig, folder):
                          "picture_changed_at_s": None if not seen else round(seen[0], 3),
                          "limit": round(limit, 4), "waveform_match": round(match, 3)}
     delay = numbers["cue"]["picture_changed_at_s"]
-    return verdict(delay is not None and abs(delay) <= CUT_LATE, numbers["not armed"]["director_cut_at_s"] is None,
-                   **numbers)
+    missed = late("cue", delay, -CUT_LATE)
+    return verdict(not missed, numbers["not armed"]["director_cut_at_s"] is None, missed=missed, **numbers)
 
 
-@under_load
+def late(case, delay, earliest):
+    """-> the missed target of a cut `delay` seconds after the downbeat, or []."""
+    if delay is None:
+        return [f"{case}: no cut in the picture"]
+    return [] if earliest <= delay <= CUT_LATE else [f"{case}: cut at {delay} s, target {earliest} to {CUT_LATE} s"]
+
+
 def gate6(rig, ctx):
     """A cue or armed drop cuts on the downbeat."""
     if rig.audio.music:
@@ -300,8 +304,8 @@ def gate6(rig, ctx):
                       "max_jump": round(float(step[near].max()), 4), "limit": round(limit, 4)}
         sheet(rig.folder / f"gate06_{case.replace(' ', '_')}.png",
               take.small[(take.t > downbeat - 0.1) & (take.t < downbeat + 0.2)])
-    on_time = all(rows[c]["delay_s"] is not None and -0.03 <= rows[c]["delay_s"] <= CUT_LATE for c in ("cue", "armed"))
-    return verdict(on_time, rows["not armed"]["delay_s"] is None, looks=[ctx["looks"][a], ctx["looks"][b]], **rows,
+    missed = [m for c in ("cue", "armed") for m in late(c, rows[c]["delay_s"], -0.03)]
+    return verdict(not missed, rows["not armed"]["delay_s"] is None, missed=missed, looks=[ctx["looks"][a], ctx["looks"][b]], **rows,
                    note="drop events injected into the director logic; live drop detection is not covered")
 
 
@@ -353,7 +357,6 @@ def gate7(rig, ctx):
                    rows["control_without_S_Safety"]["flash_fail_frames"] > 0, **rows)
 
 
-@under_load
 def gate8(rig, ctx):
     """The director stops: the look holds, sound reaction goes on, nothing cuts."""
     a, b = far_pairs(look_means(rig, ctx), 1)[0]

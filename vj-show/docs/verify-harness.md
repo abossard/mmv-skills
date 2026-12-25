@@ -45,7 +45,8 @@ A run first copies the show to `out/verify/<date-time>/frozen/`, then runs from 
 | NOT PROVEN | The run cannot tell. The `reason` or `error` entry says why. |
 
 - If gate 1 does not pass, no other gate counts.
-- `load_average_1min` is the computer load. Above 12, gates 3, 4, 5, 6 and 8 are NOT PROVEN. `result_under_load` shows the result that the harness saw.
+- `load_average_1min` is the computer load. It does not change a result: a gate compares the measure with its target.
+- `missed` lists each missed target of gates 4 and 6.
 - `negative_control_caught: false` means that the gate could not fail.
 - Gate 5 `pairs_that_cannot_detect_a_cut` lists pairs of looks that move so much that a cut does not show. The gate uses more pairs until three pairs show a cut.
 
@@ -74,7 +75,7 @@ A run first copies the show to `out/verify/<date-time>/frozen/`, then runs from 
 |---|---|
 | `run.py` | one run and `report.md` |
 | `snapshot.py` | the frozen copy |
-| `measures.py` | calculations, limits, load rule |
+| `measures.py` | calculations, limits |
 | `devices.py` | BlackHole, OSC, Syphon, song player |
 | `magic.py` | Magic as the object under test, broken projects for negative controls |
 | `proofs.py` | instrument proofs |

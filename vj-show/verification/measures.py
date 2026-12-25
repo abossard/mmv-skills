@@ -1,6 +1,4 @@
 """The measures of the gates: calculations on recorded sound and pictures, and the verdict."""
-import functools
-import os
 from difflib import SequenceMatcher
 
 import numpy as np
@@ -17,27 +15,11 @@ MIN_FPS = 57
 CUT_LATE = 0.1          # gate 6: seconds from the downbeat
 LIT, FLAT = 0.002, 0.02
 MIN_WORDS = 20          # gate 14: fewer shown words prove nothing about 98 %
-MAX_LOAD = 12           # 1 minute load average above which a timing or marginal result counts for nothing
-LOADS = []              # load averages seen while something was watched
 
 
 def verdict(ok, caught, **numbers):
     status = "FAIL" if not ok else "PASS" if caught else "NOT PROVEN"
     return status, dict(numbers, negative_control_caught=bool(caught))
-
-
-def under_load(function):
-    """On a busy machine the result is neither PASS nor FAIL: record the load, report NOT PROVEN above MAX_LOAD."""
-    @functools.wraps(function)
-    def run(*args):
-        LOADS[:] = [os.getloadavg()[0]]
-        status, numbers = function(*args)
-        load = round(max(*LOADS, os.getloadavg()[0]), 1)
-        numbers = dict(numbers, load_average_1min=load)
-        if load > MAX_LOAD and status != "NOT PROVEN":        # else its own reason stays
-            status, numbers = "NOT PROVEN", dict(numbers, result_under_load=status, reason=f"load above {MAX_LOAD}")
-        return status, numbers
-    return run
 
 
 # ---- sound and picture -------------------------------------------------------------------------------------------

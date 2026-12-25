@@ -8,6 +8,7 @@ One command runs the show the way the operator does: `python3 vj-show/verify.py`
 - The builder does not write its own acceptance test.
 - Each gate is shown to fail when the thing is broken (negative control). A gate that cannot fail proves nothing.
 - Each gate writes evidence to `out/verify/<time>/`: numbers, frames, logs. `report.md` lists PASS, FAIL or NOT PROVEN.
+- PASS or FAIL depends only on the target. The load of the computer is recorded and excuses nothing.
 - A gate that needs a person or a camera stays NOT PROVEN. No estimate replaces it.
 - The test never pauses the music and never changes system audio settings.
 
