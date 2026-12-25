@@ -2,7 +2,7 @@
 """Director of the VJ show: listens to BlackHole, follows beats, song parts and known songs, reads the
 MIDI Mix and sends the show decisions to Magic as OSC (see DESIGN.md).
 
-    director.py run [--seconds N] [--no-network]    live
+    director.py run [--seconds N] [--no-network] [--size WxH]    live
     director.py index DIR [--no-network] [--jobs N] prepare a music folder before the show (resumable)
     director.py learn                               teach the MIDI Mix map
     director.py analyze FILE                        make the cue file of a song from an audio file
@@ -12,6 +12,7 @@ MIDI Mix and sends the show decisions to Magic as OSC (see DESIGN.md).
 """
 import argparse
 import asyncio
+import colorsys
 import hashlib
 import io
 import json
@@ -32,6 +33,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -41,9 +43,14 @@ from scipy.io import wavfile
 from scipy.ndimage import maximum_filter, median_filter
 from scipy.signal import firwin, lfilter
 
+import vocals
+
 HERE = Path(__file__).resolve().parent
 DATA, OUT, LOOKS = HERE / "data", HERE / "out", HERE / "looks.json"
+PALETTE_FILE = HERE / "palettes.json"
 DEVICE, CONTROLLER = "BlackHole 2ch", "MIDI Mix"
+REOPEN_S = 3                # s without audio before the input is opened again
+RESUME_S = 600              # a saved show this fresh is a restart during the show
 AUDIO = (".mp3", ".m4a", ".aac", ".aif", ".aiff", ".wav", ".flac", ".ogg", ".opus")
 STEMS = ("kick", "hihat", "bass", "vocal")
 LYRICS_SUNG = 0.8           # share of lyric lines that must start where the vocal stem has a voice
@@ -56,20 +63,33 @@ OSC_OUT, OSC_IN = ("127.0.0.1", 8000), ("127.0.0.1", 8001)
 class Chapter:
     name: str
     families: tuple
-    palettes: tuple         # (main, accent) as hex RGB
     energy: float           # brightness budget outside drops
     minutes: tuple          # (min, max)
+    hold: int               # beats that one look family stays
 
 
-CHAPTERS = (          # palettes: measured in docs/references.md
-    Chapter("Arrival", ("void", "optic", "particle"), (("92c0ff", "ffffff"), ("51daff", "abe1ff")), 0.60, (5, 10)),
-    Chapter("Blueprint", ("grid", "signal", "void"), (("35b6ff", "ffc64b"), ("abe1ff", "ff6340")), 0.70, (6, 12)),
-    Chapter("Descent", ("tunnel", "grid", "optic"), (("5c63ff", "51daff"), ("4789ff", "ff5725")), 0.80, (8, 15)),
-    Chapter("Organism", ("fluid", "particle", "ribbon"), (("51daff", "ffc64b"), ("ffe053", "51daff")), 0.65, (6, 12)),
-    Chapter("Horizon", ("terrain", "ribbon", "particle"), (("ff2d14", "ffe053"), ("ffc48d", "ff6340")), 0.75, (6, 12)),
-    Chapter("Overload", ("fractal", "tunnel", "signal", "grid"), (("ff1125", "ffffff"), ("35b6ff", "ff1125")), 1.0, (10, 20)),
-    Chapter("Afterglow", ("void", "ribbon", "fluid"), (("ffc48d", "5c63ff"), ("8ba1ff", "ffc48d")), 0.50, (5, 15)),
+CHAPTERS = (          # hold: docs/references.md
+    Chapter("Arrival", ("void", "optic", "particle"), 0.60, (5, 10), 128),
+    Chapter("Blueprint", ("grid", "signal", "void"), 0.70, (6, 12), 64),
+    Chapter("Descent", ("tunnel", "grid", "optic"), 0.80, (8, 15), 64),
+    Chapter("Organism", ("fluid", "particle", "ribbon"), 0.65, (6, 12), 96),
+    Chapter("Horizon", ("terrain", "ribbon", "particle"), 0.75, (6, 12), 64),
+    Chapter("Overload", ("fractal", "tunnel", "signal", "grid"), 1.0, (10, 20), 32),
+    Chapter("Afterglow", ("void", "ribbon", "fluid"), 0.50, (5, 15), 128),
 )
+
+
+def load_palettes(path=PALETTE_FILE):
+    """{chapter name: [(main, accent) as hex RGB, ...]}."""
+    data = json.loads(path.read_text())
+    pairs = {c.name: [(main, accent) for main, accent in data[c.name]] for c in CHAPTERS}
+    for name, found in pairs.items():
+        if not found or not all(re.fullmatch("[0-9a-fA-F]{6}", code) for pair in found for code in pair):
+            raise ValueError(f"{name}: each colour needs six hex digits")
+    return pairs
+
+
+PALETTES = load_palettes()
 CALM = ("void", "particle", "fluid", "ribbon", "optic", "terrain")
 
 # ---- change grammar --------------------------------------------------------------------------------------------
@@ -81,15 +101,19 @@ CHANGES = {             # event: (beats, mode)
     "chapter": (8, "dissolve"),
 }
 GROOVE_BEATS = 32
+KEEPS_FAMILY = ("groove", "build", "breakdown", "drop", "cut")    # changes that stay in the look family for its hold
+DARK_BEATS, DARK_DIM = 4, 0.06          # beats before a known drop that go near black, and the light that stays
+SAFE_FADE = 16                          # beats per second by which SAFE ages a drop, so its light leaves softly
 
 # ---- MIDI Mix (factory map) ------------------------------------------------------------------------------------
 
 MUTE, SOLO, REC = ([first + 3 * k for k in range(8)] for first in (1, 2, 3))
 FADERS = {"paramA": 19, "paramB": 23, "words": 27, "build": 31, "dim": 62}
+KNOBS = {"pair": 16, "hue": 20}              # the top knobs of the first two strips
 BUTTONS = {"next": MUTE[0], "hold": MUTE[1], "black": MUTE[2], "safe": MUTE[3], "manual": MUTE[4],
            "beat_one": MUTE[5], "half": MUTE[6], "double": MUTE[7], "arm": REC[0], "mark": REC[1],
-           "back": 25, "forward": 26}
-DEFAULTS = {"paramA": 0.5, "paramB": 0.5, "words": 1.0, "build": 0.0, "dim": 1.0}
+           "hide": REC[2], "more": REC[3], "fewer": REC[4], "back": 25, "forward": 26}
+DEFAULTS = {"paramA": 0.5, "paramB": 0.5, "words": 1.0, "build": 0.0, "dim": 1.0, "pair": 0.0, "hue": 0.0}
 
 # ---- audio features --------------------------------------------------------------------------------------------
 
@@ -337,6 +361,7 @@ def sections(low, high, flux, downbeat):
 # ---- cue files -------------------------------------------------------------------------------------------------
 
 HAT_OFF = 0.5               # weight of a hihat between two beats, from the hihat stem
+STEM_GRID = 0.2             # lead in kick score that the stem grid needs over the mix grid (105 VirtualDJ grids)
 
 
 def fit_grid(rows, bpm):
@@ -352,6 +377,23 @@ def fit_grid(rows, bpm):
         if score[i] > best[0]:
             best = (float(score[i]), float(b), float(phase[i]))
     return best[1], best[2]
+
+
+def tempo_grid(rows):
+    """(bpm, time of the first beat in frames) of a whole song."""
+    env = onset_envelope(rows)
+    size = int(12 * FPS)
+    score = sum(tempo_scores(env[i:i + size]) for i in range(0, max(1, len(env) - size), size // 2))
+    return fit_grid(rows, peak_bpm(score))
+
+
+def kick_score(kick, bpm, first):
+    """How much more the kick stem rises on the beats of a grid than between them."""
+    period = 60 * FPS / bpm
+    start = first % period
+    at = start + np.arange(int((len(kick) - start) / period)) * period
+    t = np.arange(len(kick))
+    return np.interp(at, t, kick).mean() - np.interp(at + period / 2, t, kick).mean()
 
 
 def per_beat(rows, edges):
@@ -387,18 +429,19 @@ def vocal_times(vocal, mix):
 
 def make_cue(audio, stems=None):
     """Cue of a whole song. stems = {kick, hihat, bass, vocal} audio, aligned with `audio`."""
-    rows = grid = feature_rows(audio)
+    rows = feature_rows(audio)
     if stems:                                   # a stems file is a few samples shorter than its song
         stems = {k: np.pad(v[:len(audio)], (0, max(0, len(audio) - len(v)))) for k, v in stems.items()}
     drums = bool(stems) and np.percentile(level(stems["kick"], np.arange(0, len(audio), SR // 2)), 90) > 0.01
-    if drums:                                   # the grid comes from kick and hihat alone
+    bpm, first, source = *tempo_grid(rows), "mix"
+    if drums:                                   # a grid from kick and hihat alone, if it fits the kick better
         kick, hat = feature_rows(stems["kick"])[:, FLUX], feature_rows(stems["hihat"])[:, FLUX]
-        grid = rows.copy()
-        grid[:, ON], grid[:, OFF] = kick, HAT_OFF * hat
-    env = onset_envelope(grid)
-    size = int(12 * FPS)
-    score = sum(tempo_scores(env[i:i + size]) for i in range(0, max(1, len(env) - size), size // 2))
-    bpm, first = fit_grid(grid, peak_bpm(score))
+        alone = rows.copy()
+        alone[:, ON], alone[:, OFF] = kick, HAT_OFF * hat
+        other = tempo_grid(alone)
+        ours, theirs = kick_score(kick, *other), kick_score(kick, bpm, first)
+        if ours - theirs >= STEM_GRID * (abs(ours) + abs(theirs)):
+            bpm, first, source = *other, "stems"
     period = 60 * FPS / bpm
     beats = per_beat(rows, first - 1 + np.arange(int((len(rows) - first) / period)) * period)
     novelty = np.r_[0, np.abs(np.diff(beats[:, BANDS], axis=0)).sum(1)]
@@ -413,7 +456,7 @@ def make_cue(audio, stems=None):
                   for w, x in ((2, level(stems["kick"], edges)), (1, level(stems["bass"], edges))))
     return {"bpm": round(bpm, 3), "first": round(first_s, 3), "seconds": round(len(rows) / FPS, 1),
             "sections": sections(low, high, flux, 0), "marks": [], "name": None,
-            "grid": "stems" if drums else "mix", "vocals": vocal_times(stems["vocal"], audio) if stems else None}
+            "grid": source, "vocals": vocal_times(stems["vocal"], audio) if stems else None}
 
 
 def cue_beat(cue, pos):
@@ -529,7 +572,7 @@ def duplicates(library, prints):
     Two entries of one recording (clean and dirty edit, another encoding, a song learned live before it was
     indexed) would block each other in locate. Three 20 s windows of a song must be found in the other one."""
     index, drop = build_index(prints), {}
-    order = sorted(library, key=lambda k: (not library[k]["cue"].get("files"), library[k]["cue"].get("grid") != "stems",
+    order = sorted(library, key=lambda k: (not library[k]["cue"].get("files"), library[k]["cue"].get("vocals") is None,
                                            min(map(len, library[k]["cue"].get("files", {})), default=0), k))
     for me in order:
         if me in drop or not library[me]["cue"].get("files"):
@@ -581,7 +624,7 @@ class Listener:
         self.tracker, self.rows = Tracker(self.clock), 0
         self.votes, self.bar, self.finished = np.zeros(4), [], []
         self.song, self.offset, self.seen, self.fails, self.part = None, 0.0, None, 0, "silence"
-        self.last_bar = None
+        self.last_bar, self.followed = None, None       # followed = (song, cue beat) of the row before
         self._reset(np.zeros(0))
 
     def _reset(self, audio):
@@ -606,6 +649,14 @@ class Listener:
             self.finished.append((audio[:keep], [m for m in self.marks if m * SR < keep], partial))
         self._reset(audio[keep:])
         self.song, self.seen, self.fails = None, None, 0
+
+    def adopt(self, key, entry, replaced=None):
+        """A learned song joins the library, also while the entry that it replaces plays."""
+        self.library.pop(replaced, None)
+        self.library[key] = entry
+        self.index = index_of(self.library)
+        if self.song and self.song not in self.library:
+            self.song, self.seen = None, None
 
     def _cue_now(self):
         cue = self.library[self.song]["cue"]
@@ -685,7 +736,7 @@ class Listener:
                 self.audio.append(chunk.astype(np.float32))
                 self.length += len(chunk)
             cue = self.library[self.song]["cue"] if self.song else None
-            cued, next_drop = False, None
+            cued, next_drop, followed = False, None, None
             if live == "silence":
                 self.end_song(self.length - int(1.5 * SR))
                 event, cue = "silence", None
@@ -698,8 +749,13 @@ class Listener:
                 part = "silence" if self.parts.part == "silence" else cue_part(cue, beat)
                 if any(0 <= beat + 0.05 - d < 0.5 for d in cue["marks"]):
                     part = "drop"
-                if part != self.part and part in ("drop", "build", "breakdown"):
-                    event, cued = part, True
+                at, followed = beat + 0.05, (self.song, beat + 0.05)
+                # the music ran into the section or mark: a lock or a jump into it is not a drop
+                crossed = (self.followed is not None and self.followed[0] == self.song
+                           and 0 <= at - self.followed[1] < 1
+                           and any(self.followed[1] < d <= at for d in [b for b, _ in cue["sections"]] + cue["marks"]))
+                if part != self.part and part in ("drop", "build", "breakdown") and (crossed or part != "drop"):
+                    event, cued = part, crossed
                 ahead = [d - beat for d in cue_drops(cue) if d > beat + 0.05]
                 next_drop = ahead[0] * self.tracker.octave if ahead else None
             else:
@@ -712,7 +768,7 @@ class Listener:
                 self.bar.append(row[BANDS])
             if self.length > 12 * 60 * SR:
                 self.end_song()
-            self.part = part
+            self.part, self.followed = part, followed
             out.append(Heard(t, self.clock.beat, self.clock.bpm, part, event, cued, next_drop))
         return out
 
@@ -765,15 +821,25 @@ class Show:
     tension: float = 0.0
     black_level: float = 0.0
     started: bool = False
+    family_since: float = 0.0       # beat from which the look family of the show runs
+    dark: float = 0.0               # 0..1, how far the picture is down before a known drop
+    energy: float = None            # brightness budget of the chapter, eased; None: not yet set
 
 
 def rgb(code):
     return tuple(int(code[i:i + 2], 16) / 255 for i in (0, 2, 4))
 
 
-def palette_of(chapter, i):
-    main, accent = chapter.palettes[i % len(chapter.palettes)]
-    return rgb(main) + rgb(accent)
+def turned(colour, hue):
+    h, s, v = colorsys.rgb_to_hsv(*colour)
+    return colorsys.hsv_to_rgb((h + hue) % 1, s, v)
+
+
+def palette_of(chapter, i, palettes=None, pair=0.0, hue=0.0):
+    """Main and accent RGB of the i-th pair of a chapter. The knobs, 0..1: `pair` goes pairs further, `hue` turns."""
+    pairs = (palettes or PALETTES)[chapter.name]
+    main, accent = pairs[(i + min(len(pairs) - 1, int(pair * len(pairs)))) % len(pairs)]
+    return turned(rgb(main), hue) + turned(rgb(accent), hue)
 
 
 def candidates(looks, chapter, part):
@@ -789,32 +855,37 @@ def safe_look(looks):
     return min(looks, key=lambda n: (looks[n]["family"] != "void", looks[n].get("cost", 0), n))
 
 
-def pick(show, looks, part, seed):
+def pick(show, looks, part, seed, event=None, beat=0.0):
     visible = show.decks[show.on_b]
-    pool = [n for n in candidates(looks, CHAPTERS[show.chapter], part) if n != visible]
+    chapter = CHAPTERS[show.chapter]
+    pool = [n for n in candidates(looks, chapter, part) if n != visible]
     pool = pool or [n for n in looks if n != visible] or [visible]
+    if event in KEEPS_FAMILY:                   # mask, modifier and variant change inside the family, then it leaves
+        stays = beat - show.family_since < chapter.hold
+        pool = [n for n in pool if (looks[n]["family"] == looks[visible]["family"]) == stays] or pool
     rng = random.Random(repr(seed))
     return rng.choice([n for n in pool if n not in show.recent] or pool), rng.randrange(4)
 
 
-def start_change(show, event, looks, heard, beat):
+def start_change(show, event, looks, heard, beat, colour):
     """Load the hidden deck and start the transition that this event calls for."""
     beats, mode = CHANGES[event]
     if event == "build" and heard.next_drop is not None:
         beats = max(2, min(beats, math.floor(heard.next_drop)))
     look, variant = ((safe_look(looks), 0) if event == "safe"
-                     else pick(show, looks, heard.part, (show.chapter, int(beat * 16), event)))
-    if look == show.decks[show.on_b]:
+                     else pick(show, looks, heard.part, (show.chapter, int(beat * 16), event), event, beat))
+    visible = show.decks[show.on_b]
+    if look == visible:
         return replace(show, pending=None)
     hidden = not show.on_b
     put = lambda pair, v: tuple(v if i == hidden else old for i, old in enumerate(pair))
     show = replace(show, decks=put(show.decks, look), variants=put(show.variants, variant), since=beat,
                    recent=(show.recent + (look,))[-8:], change=(beat, beats, mode), pending=None,
-                   palette_i=show.palette_i + (event in ("cut", "drop", "song")))
+                   palette_i=show.palette_i + (event in ("cut", "drop", "song")),
+                   family_since=beat if looks[look]["family"] != looks[visible]["family"] else show.family_since)
     if beats:
         return show
-    return replace(show, change=None, on_b=not show.on_b,
-                   palette=palette_of(CHAPTERS[show.chapter], show.palette_i))
+    return replace(show, change=None, on_b=not show.on_b, palette=colour(show))
 
 
 def press(show, name, beat):
@@ -830,14 +901,16 @@ def press(show, name, beat):
     return show, "next" if name == "next" else None
 
 
-def step(show, heard, presses, looks, dt=1 / FPS):
+def step(show, heard, presses, looks, dt=1 / FPS, palettes=None, knobs=DEFAULTS):
     """The whole change grammar. Pure: the same inputs give the same show."""
     beat, event, asked = heard.beat, heard.event, None
+    colour = lambda s: palette_of(CHAPTERS[s.chapter], s.palette_i, palettes, knobs["pair"], knobs["hue"])
     if not show.started:
         first, variant = pick(show, looks, heard.part, 0)
         other = pick(replace(show, decks=(first, first)), looks, heard.part, 1)[0]
         show = replace(show, started=True, decks=(first, other), variants=(variant, variant), since=beat,
-                       palette=palette_of(CHAPTERS[0], 0))
+                       family_since=beat)
+        show = replace(show, palette=colour(show))
     for name in presses:
         show, want = press(show, name, beat)
         asked = want or asked
@@ -850,8 +923,10 @@ def step(show, heard, presses, looks, dt=1 / FPS):
             and (show.chapter_s > high or (show.chapter_s > low and event in ("song", "breakdown")))):
         show, asked = replace(show, chapter=show.chapter + 1, chapter_s=0.0), asked or "chapter"
 
-    if event == "drop":
+    if event == "drop" and not show.safe:
         show = replace(show, drop_beat=beat)
+    elif show.safe:
+        show = replace(show, drop_beat=show.drop_beat - dt * SAFE_FADE)
     if event == "build":
         show = replace(show, build_beat=beat)
     # a deck is loaded only once it has been off screen for a whole step
@@ -881,18 +956,23 @@ def step(show, heard, presses, looks, dt=1 / FPS):
         waiting = show.pending[0] if show.pending else None
         if waiting == "cut":
             if beat % 4 < 1 and not frozen:
-                show = replace(start_change(show, "cut", looks, heard, beat), armed=False)
+                show = replace(start_change(show, "cut", looks, heard, beat, colour), armed=False)
         elif kind := waiting or asked:
             fits = (kind in ("build", "drop", "safe", "next") or heard.next_drop is None
                     or heard.next_drop >= CHANGES[kind][0])
             allowed = kind == "safe" or not frozen or (kind == "next" and not show.safe)
             if fits and allowed:
-                show = start_change(show, kind, looks, heard, beat)
+                show = start_change(show, kind, looks, heard, beat, colour)
 
     target = min(1.0, 0.2 + (beat - show.build_beat) / 16) if heard.part == "build" else 0.0
     speed = 8.0 if heard.part == "drop" else 1.0
-    goal = palette_of(CHAPTERS[show.chapter], show.palette_i)
-    return replace(show,
+    goal = colour(show)
+    near = heard.next_drop is not None and not (show.hold or show.safe or show.manual)
+    down = max(0.0, min(1.0, DARK_BEATS + 1 - heard.next_drop)) if near else 0.0     # one beat to go down
+    dark = 0.0 if event == "drop" else max(down, show.dark - dt * 2)                 # only a drop brings light at once
+    energy = CHAPTERS[show.chapter].energy
+    return replace(show, dark=dark,
+                   energy=energy if show.energy is None else show.energy + (energy - show.energy) * min(1, dt / 2),
                    tension=show.tension + (target - show.tension) * min(1, dt * speed),
                    palette=tuple(a + (b - a) * min(1, dt / 2) for a, b in zip(show.palette, goal)),
                    black_level=show.black_level + max(-dt * 3, min(dt * 3, show.black - show.black_level)))
@@ -909,16 +989,22 @@ def xfade(show, beat):
 
 def outputs(show, heard, faders):
     """OSC values for Magic."""
-    drop = math.exp(-max(0, heard.beat - show.drop_beat) / 4) if not show.safe else 0.0
-    energy = CHAPTERS[show.chapter].energy
+    drop = math.exp(-max(0, heard.beat - show.drop_beat) / 4)
+    energy = show.energy
     colours = dict(zip(("mainR", "mainG", "mainB", "accentR", "accentG", "accentB"), show.palette))
     return {"beat": heard.beat, "bpm": heard.bpm, "deckA": show.decks[0], "deckB": show.decks[1],
             "xfade": xfade(show, heard.beat), "mode": MODE[show.change[2]] if show.change else 0,
             "tension": max(show.tension, faders["build"]), "drop": drop,
             "paramA": faders["paramA"], "paramB": faders["paramB"],
             "variantA": show.variants[0], "variantB": show.variants[1], **colours,
-            "dim": faders["dim"] * (energy + (1 - energy) * drop), "black": show.black_level,
-            "words": faders["words"]}
+            "dim": faders["dim"] * (energy + (1 - energy) * drop) * (1 - show.dark * (1 - DARK_DIM)),
+            "black": show.black_level, "words": faders["words"]}
+
+
+def saved_state(show, beat):
+    """What Magic shows now. A restarted director starts from it, so that a restart is no cut."""
+    return {"chapter": show.chapter, "palette_i": show.palette_i, "palette": show.palette, "decks": show.decks,
+            "variants": show.variants, "on_b": xfade(show, beat) >= 0.5}
 
 
 def leds(show, beat):
@@ -978,6 +1064,18 @@ def write_json(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.with_suffix(".tmp").write_text(json.dumps(data))
     path.with_suffix(".tmp").replace(path)
+
+
+def resume(path, looks):
+    """The show of a director that stopped not long ago, else a new one."""
+    try:
+        if time.time() - path.stat().st_mtime > RESUME_S:
+            return Show()
+        saved = json.loads(path.read_text())
+        show = Show(started=True, **{k: tuple(v) if isinstance(v, list) else v for k, v in saved.items()})
+        return show if set(show.decks) <= set(looks) else Show()
+    except (OSError, ValueError, TypeError, AttributeError):
+        return Show()
 
 
 def save_song(folder, key, cue, h, t):
@@ -1238,15 +1336,91 @@ def lyrics_fit(lines, vocals):
     return vocals is None or not starts or np.mean([sung(vocals, at, 1.0, 1.0) for at in starts]) >= LYRICS_SUNG
 
 
-def lyric_at(cue, pos):
-    """The lyric line at `pos` seconds of the song, only while somebody sings."""
-    if cue.get("vocals") is not None and not sung(cue["vocals"], pos, 0.5, 1.0):
-        return ""
-    return next((text for at, text in reversed(cue["lyrics"]) if at <= pos), "")
+def stored_lines(cue, prepared=()):
+    """The known words of a song, [(second in the song, words)]. Prepared word times win over lyric line times."""
+    return ([(p.words[0].start, [w.text for w in p.words]) for p in prepared]
+            or [(at, vocals.written(text)) for at, text in cue.get("lyrics") or () if text])
 
 
-class Lyrics:
-    """Name lookup in a background thread. Two lookups that agree on song and position are needed."""
+def heard_in(phrase, lines, offset, least):
+    """A phrase heard in a known song: of its stored lines, only words that were heard at this position count.
+    Where a stored line is and does not confirm them, no other proof counts."""
+    if not lines:
+        return phrase
+    lyric = vocals.confirmed(phrase.words, lines, offset, least)
+    if not lyric and vocals.near(phrase.words, lines, offset):
+        return replace(phrase, words=(), lyric=())
+    return replace(phrase, lyric=lyric)
+
+
+# ---- actions: words --------------------------------------------------------------------------------------------
+
+
+class Words:
+    """What is sung -> what the picture shows: transcriber, word policy and text stream. A song position alone
+    never shows a word: the word must be heard."""
+
+    def __init__(self, live, curator, screen):
+        self.vocals, self.curator, self.screen = live, curator, screen
+        self.lines, self.muted, self.gain = [], None, 1.0
+        self.visible, self.failed = "", None            # the last text on screen; the last error
+
+    @contextmanager
+    def guard(self):
+        """Words can never stop the director."""
+        try:
+            yield
+        except Exception as e:
+            if repr(e) != self.failed:
+                self.failed = repr(e)
+                print("words failed:", type(e).__name__, e, flush=True)
+
+    def new_song(self, cue=None):
+        """cue = the cue of a known song."""
+        self.curator.new_song()
+        cue = cue or {}
+        names = [cue.get("name"), *(Path(p).stem for p in cue.get("files", ()))]
+        prepared = next((found for name in names if name and (found := vocals.prepared(name))), ())
+        self.lines = stored_lines(cue, prepared)
+        if cue.get("artist") and cue.get("title"):
+            self.vocals.hint(cue["artist"], cue["title"])
+
+    def press(self, name):
+        if name == "hide":
+            self.muted = self.screen.cue and self.screen.cue.start
+            self.curator.hide_that(self.visible)
+            if self.screen.waiting and self.curator.banned(self.screen.waiting[3]):
+                self.screen.waiting = None
+        elif name == "more":
+            self.curator.more_words()
+        elif name == "fewer":
+            self.curator.fewer_words()
+
+    def tick(self, state, beat, bpm, offset, dt):
+        """(level, mode) of the text now. offset = position in the song - stream time."""
+        heard = self.vocals.poll()
+        for phrase in heard.phrases:
+            with self.guard():                  # one phrase fails alone: the text on screen stays
+                if phrase.words and heard.now - phrase.words[-1].end > self.curator.rules["proof"]["max_age_seconds"]:
+                    continue                    # late words belong to another moment
+                phrase = heard_in(phrase, self.lines, offset, self.curator.rules["proof"]["lyrics_min_run"])
+                if item := self.curator.consider(phrase, state):
+                    self.screen.say(item.text, item.role, item.hold, loud=item.brightness, bpm=bpm)
+                    print(f"words: {item.role}, {len(item.text)} characters, proof {item.proof}", flush=True)
+        level, mode = self.screen.tick(beat)
+        self.visible = self.screen.cue.text if self.screen.cue else self.visible
+        hidden = self.screen.cue is not None and self.screen.cue.start == self.muted
+        self.gain = max(0.0, self.gain - 4 * dt) if hidden else 1.0
+        return level * self.gain, mode
+
+    def close(self):
+        self.vocals.close()
+        self.screen.close()
+
+
+class Names:
+    """The name of what plays, from Shazam, in a background thread. Two lookups that agree on song and position
+    are needed. The name only tells the word finder which lyrics to load."""
 
     def __init__(self):
         from shazamio import Shazam
@@ -1255,15 +1429,12 @@ class Lyrics:
         threading.Thread(target=self._work, daemon=True).start()
 
     def clear(self):
-        self.seen, self.lines, self.sync, self.name = None, [], 0.0, None
+        self.seen, self.name = None, None
 
     def ask(self, audio, start):
         """audio starts `start` seconds into what was heard."""
         if not self.jobs.full():
             self.jobs.put((audio, start))
-
-    def line(self, t):
-        return next((text for at, text in reversed(self.lines) if at <= t + self.sync), "")
 
     def _work(self):
         for name in ("asyncio", "aiohttp_retry", "aiohttp_retry.client"):      # shazamio leaves its sessions open
@@ -1281,12 +1452,10 @@ class Lyrics:
                 sync = found["matches"][0]["offset"] - start
                 agreed = self.seen and self.seen[0] == name and abs(self.seen[1] - sync) < 2
                 self.seen = (name, sync)
-                if agreed:
-                    if name != self.name:
-                        self.lines = fetch_lyrics(*name)
-                        print(f"name: {name[0]} - {name[1]}  lyric lines: {len(self.lines)}", flush=True)
-                    self.name, self.sync = name, sync
-            except Exception as e:          # optional service: the show goes on without words
+                if agreed and name != self.name:
+                    self.name = name
+                    print(f"name: {name[0]} - {name[1]}", flush=True)
+            except Exception as e:          # optional service: the show goes on without a name
                 print("lookup failed:", type(e).__name__, e, flush=True)
 
 
@@ -1295,7 +1464,7 @@ class Lyrics:
 
 def midi_map(path=DATA / "midimix.json"):
     learned = json.loads(path.read_text()) if path.exists() else {}
-    cc = {learned.get(k, ["control_change", v])[1]: k for k, v in FADERS.items()}
+    cc = {learned.get(k, ["control_change", v])[1]: k for k, v in {**FADERS, **KNOBS}.items()}
     keys = {tuple(learned.get(k, ["note_on", v])): k for k, v in BUTTONS.items()}
     return cc, keys
 
@@ -1307,11 +1476,30 @@ class Controller:
         self.cc, self.keys = midi_map()
         self.note = {name: key[1] for key, name in self.keys.items() if key[0] == "note_on"}
         self.note.update({i: n for i, n in enumerate(SOLO)})
-        has = CONTROLLER in mido.get_input_names()
-        self.inp = mido.open_input(CONTROLLER) if has else None
-        self.out = mido.open_output(CONTROLLER) if has else None
+        self.inp = self.out = None
+        self.connect()
+
+    def connect(self):
+        """Open the ports while the MIDI Mix is there, also after it was plugged in again."""
+        self.checked = time.monotonic()
+        try:
+            there = CONTROLLER in self.mido.get_input_names()
+            if there == (self.inp is not None):
+                return
+            if there:
+                self.inp, self.out = self.mido.open_input(CONTROLLER), self.mido.open_output(CONTROLLER)
+                self.lit = {}                       # the lamps of a replugged controller are off
+            else:
+                self.inp.close()
+                self.out.close()
+                self.inp = self.out = None
+        except Exception as e:                      # the next look tries again
+            print("MIDI Mix:", type(e).__name__, e, flush=True)
+            self.inp = self.out = None
 
     def read(self):
+        if time.monotonic() - self.checked > 1:
+            self.connect()
         presses = []
         for m in self.inp.iter_pending() if self.inp else ():
             if m.type == "control_change" and m.control in self.cc:
@@ -1334,11 +1522,12 @@ def learn():
     import mido
     found = {}
     with mido.open_input(CONTROLLER) as port:
-        for name, kind in [(n, "move fader") for n in FADERS] + [(n, "press button") for n in BUTTONS]:
+        for name, kind in ([(n, "move fader") for n in FADERS] + [(n, "turn knob") for n in KNOBS]
+                           + [(n, "press button") for n in BUTTONS]):
             list(port.iter_pending())
             print(f"{kind} for '{name}' ...", flush=True)
             for m in port:
-                control = m.type == "control_change" and (kind == "move fader" or m.value == 127)
+                control = m.type == "control_change" and (kind != "press button" or m.value == 127)
                 key = (["control_change", m.control] if control else
                        ["note_on", m.note] if m.type == "note_on" and m.velocity and kind == "press button" else None)
                 if key and key not in found.values():
@@ -1351,18 +1540,53 @@ def learn():
 # ---- commands --------------------------------------------------------------------------------------------------
 
 
-def run(seconds=None, network=True):
+def reload_palettes(palettes, seen, path=PALETTE_FILE):
+    """(palettes, modification time): those of the file when it changed and is right, else the ones given."""
+    try:
+        changed = path.stat().st_mtime_ns
+        if changed == seen:
+            return palettes, seen
+        return load_palettes(path), changed
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print("palettes not loaded, the old ones stay:", type(e).__name__, e, flush=True)
+        return palettes, path.stat().st_mtime_ns if path.exists() else None
+
+
+def open_words(network, size):
+    """The words of the show, or None where this computer cannot draw them."""
+    try:
+        from words import Screen
+        screen = Screen(size)
+    except Exception as e:          # optional: the show goes on without words
+        print("no words:", type(e).__name__, e, flush=True)
+        return None
+    curator = vocals.Curator(log_file=DATA / "words-decisions.jsonl")
+    return Words(vocals.Vocals(online=network), curator, screen)
+
+
+def run(seconds=None, network=True, size=(1920, 1080)):
     import sounddevice as sd
-    rate = int(sd.query_devices(DEVICE, "input")["default_samplerate"])
+    blocks = queue.Queue()
+
+    def device_rate():
+        return int(sd.query_devices(DEVICE, "input")["default_samplerate"])
+
+    def listen(rate):
+        stream = sd.InputStream(device=DEVICE, channels=2, samplerate=rate, blocksize=rate // 50, dtype="float32",
+                                callback=lambda data, *_: blocks.put(data.mean(1).copy()))
+        stream.start()
+        return stream
+
+    rate = device_rate()
     looks, listener, resample = load_looks(), Listener(load_library()), Resampler(rate)
     print(f"{DEVICE} at {rate} Hz, {len(listener.library)} known songs, {len(looks)} looks", flush=True)
-    lyrics = None
-    if network:
+    words, names = open_words(network, size), None
+    if words and network:
         try:
-            lyrics = Lyrics()
+            names = Names()
         except ImportError:
-            print("shazamio is not installed: no words", flush=True)
-    controller, show, blocks = Controller(), Show(), queue.Queue()
+            print("shazamio is not installed: no song names", flush=True)
+    controller, show, kept = Controller(), resume(OUT / "show.json", looks), None
     print("MIDI Mix", "connected" if controller.inp else "not found", flush=True)
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     back = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -1381,24 +1605,43 @@ def run(seconds=None, network=True):
             return
         key, entry, replaced = learned
         with lock:
-            listener.library.pop(replaced, None)
-            listener.library[key] = entry
-            listener.index = index_of(listener.library)
+            listener.adopt(key, entry, replaced)
         print(f"saved cue {key}: {entry['cue']['bpm']} BPM, {entry['cue']['seconds']} s", flush=True)
 
-    sent, savers, line, lines, alive, back_values = {}, [], "", 0, 0, {}
+    sent, savers, alive, back_values = {}, [], 0, {}
     started, cpu, report, ask_at, refresh = time.time(), time.process_time(), 0.0, 10.0, 0.0
-    stream = sd.InputStream(device=DEVICE, channels=2, samplerate=rate, blocksize=rate // 50, dtype="float32",
-                            callback=lambda data, *_: blocks.put(data.mean(1).copy()))
-    stream.start()
+    palettes, palettes_seen, song, hinted, before_t = PALETTES, None, None, None, 0.0
+    stream = listen(rate)
+    heard_at = tried = time.time()
     try:
         while not seconds or time.time() - started < seconds:
             try:
-                block = blocks.get(timeout=1)
+                block = blocks.get(timeout=0.1)
+                heard_at = tried = time.time()
             except queue.Empty:
-                print("no audio from", DEVICE, flush=True)
-                continue
+                if time.time() - heard_at < 1:
+                    continue
+                if time.time() - tried >= REOPEN_S:
+                    tried = time.time()
+                    print("no audio from", DEVICE, "- opening it again", flush=True)
+                    try:
+                        if stream:
+                            stream.close()
+                            stream = None
+                        sd._terminate()             # PortAudio lists the devices only when it starts
+                        sd._initialize()
+                        if (new := device_rate()) != rate:
+                            rate, resample = new, Resampler(new)
+                        stream = listen(rate)
+                    except Exception as e:          # the device is not back yet
+                        print("audio:", type(e).__name__, e, flush=True)
+                block = np.zeros(rate // 10, np.float32)     # silence keeps the controls and Magic going
             presses = controller.read()
+            if words:
+                with words.guard():
+                    words.vocals.feed(block, rate)
+                    for name in presses:
+                        words.press(name)
             with lock:
                 for name in presses:
                     if name in ("half", "double"):
@@ -1411,36 +1654,50 @@ def run(seconds=None, network=True):
                 continue
             for h in heard:
                 before = show
-                show = step(show, h, presses, looks)
+                show = step(show, h, presses, looks, palettes=palettes, knobs=controller.faders)
                 presses = []
                 if h.event or show.decks != before.decks or show.chapter != before.chapter:
                     print(f"{h.t:7.1f}s {h.bpm:6.1f} BPM  {h.part:9s} {h.event or '':9s} chapter "
                           f"{CHAPTERS[show.chapter].name}  decks {show.decks} {'B' if show.on_b else 'A'}"
                           f"{' ' + show.change[2] if show.change else ''}", flush=True)
-                if h.event in ("song", "silence") and lyrics:
-                    lyrics.clear()
-                    ask_at = h.t + 10
+                if h.event in ("song", "silence"):
+                    song = False                    # also an unknown song is a new one
+                    if names:
+                        names.clear()
+                        hinted, ask_at = None, h.t + 10
             now = heard[-1]
             while listener.finished:
                 savers.append(threading.Thread(target=known, args=listener.finished.pop(0)))
                 savers[-1].start()
-            values = outputs(show, replace(now, beat=now.beat + 0.03 * now.bpm / 60), controller.faders)
-            cue = listener.library[listener.song]["cue"] if listener.song else {}
-            text = None
-            if cue.get("lyrics"):                   # indexed: no lookup needed, with or without network
-                text = lyric_at(cue, listener.length / SR + listener.offset)
-            elif lyrics:
-                if now.t >= ask_at and listener.length >= 10 * SR and now.part != "silence":
-                    lyrics.ask(listener.tail(10), now.t - 10)
-                    ask_at = now.t + (10 if not lyrics.name else 30)
-                text = lyrics.line(now.t)
-            if (text or "") != line:
-                line, lines = text or "", lines + 1
-                (OUT / "line.txt").write_text(line)
-                print(f"{now.t:7.1f}s lyric line {lines} sent, {len(line)} characters", flush=True)
+            cue = listener.library[listener.song]["cue"] if listener.song else None
+            ahead = replace(now, beat=now.beat + 0.03 * now.bpm / 60)
+            values = outputs(show, ahead, controller.faders)
+            if words:
+                fader, values["words"] = values["words"], 0.0       # nothing shows unless all of this works
+                with words.guard():
+                    if listener.song != song:
+                        song = listener.song
+                        words.new_song(cue)
+                    if names and not cue and now.t >= ask_at and listener.length >= 10 * SR and now.part != "silence":
+                        names.ask(listener.tail(10), now.t - 10)
+                        ask_at = now.t + (10 if not names.name else 30)
+                    if names and names.name != hinted:
+                        hinted = names.name
+                        if hinted:
+                            words.vocals.hint(*hinted)
+                    state = vocals.ShowState(CHAPTERS[show.chapter].name, values["tension"], values["drop"])
+                    offset = listener.length / SR + listener.offset - now.t
+                    level, mode = words.tick(state, ahead.beat, now.bpm, offset, now.t - before_t)
+                    values.update(words=fader * level, wordMode=mode)
+            before_t = now.t
             if now.t >= refresh:                    # everything once a second, so a restarted Magic catches up
-                sent, refresh, alive = {}, now.t + 1, alive + 1
-            for key, value in {**values, "line": lines, "alive": alive}.items():
+                sent, refresh, alive, kept = {}, now.t + 1, alive + 1, None
+                palettes, palettes_seen = reload_palettes(palettes, palettes_seen)
+            saved = saved_state(show, now.beat)
+            if (shown := (saved["decks"], saved["on_b"], saved["chapter"])) != kept:
+                kept = shown
+                write_json(OUT / "show.json", saved)
+            for key, value in {**values, "alive": alive}.items():
                 if sent.get(key) != value:
                     sent[key] = value
                     sock.sendto(osc("/vj/" + key, value), OSC_OUT)
@@ -1462,8 +1719,11 @@ def run(seconds=None, network=True):
     except KeyboardInterrupt:
         pass
     finally:
-        stream.stop()
-        stream.close()
+        if stream:
+            stream.stop()
+            stream.close()
+        if words:
+            words.close()
         listener.end_song(partial=True)
         for recording in listener.finished:
             known(*recording)
@@ -1607,6 +1867,8 @@ def main():
     p = sub.add_parser("run")
     p.add_argument("--seconds", type=float)
     p.add_argument("--no-network", action="store_true")
+    p.add_argument("--size", default="1920x1080", type=lambda s: tuple(map(int, s.split("x"))),
+                   help="render size of the text, as given to build.py")
     p = sub.add_parser("index")
     p.add_argument("dir")
     p.add_argument("--no-network", action="store_true")
@@ -1620,7 +1882,7 @@ def main():
     p.add_argument("--stems", metavar="DIR")
     a = ap.parse_args()
     if a.command == "run":
-        run(a.seconds, not a.no_network)
+        run(a.seconds, not a.no_network, a.size)
     elif a.command == "index":
         index_folder(a.dir, network=not a.no_network, jobs=a.jobs)
     elif a.command == "learn":

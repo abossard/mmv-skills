@@ -1,0 +1,10 @@
+{
+  "_help": "Colour pairs [main, accent] of each chapter, hex RGB. The director reads this file again when you save it.",
+  "Arrival": [["92c0ff", "ffffff"], ["51daff", "abe1ff"]],
+  "Blueprint": [["35b6ff", "ffc64b"], ["abe1ff", "ff6340"]],
+  "Descent": [["5c63ff", "51daff"], ["4789ff", "ff5725"]],
+  "Organism": [["51daff", "ffc64b"], ["ffe053", "51daff"]],
+  "Horizon": [["ff2d14", "ffe053"], ["ffc48d", "ff6340"]],
+  "Overload": [["ff1125", "ffffff"], ["35b6ff", "ff1125"]],
+  "Afterglow": [["ffc48d", "5c63ff"], ["8ba1ff", "ffc48d"]]
+}

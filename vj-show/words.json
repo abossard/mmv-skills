@@ -11,7 +11,7 @@
     "min_words": 2,
     "line_gap_seconds": 0.6,
     "first_word_confidence": 0.15,
-    "lyrics_min_run": 3
+    "lyrics_min_run": 3, "max_age_seconds": 10
   },
   "noise": {
     "min_presence": 0.5,

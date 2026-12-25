@@ -26,3 +26,4 @@ One command runs the show the way the operator does: `python3 vj-show/verify.py`
 | 11 | MIDI Mix | injected MIDI messages drive every control. Real knob numbers: needs the operator | |
 | 12 | Delay sound to light | phone slow motion video: needs the operator | |
 | 13 | New operator runs a set, VJ judgement | needs people | |
+| 14 | Words are right | on songs with known lyrics, at least 98 % of the words **shown** are correct; wrong words are listed. A quiet voice only changes the style | noise and a mismatched lyric file show nothing |

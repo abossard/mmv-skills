@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Sung words from a live audio stream, and which of them may be shown.
 
-    vocals = Vocals()                      # returns at once, a child process loads the models
+    vocals = Vocals(online=True)           # returns at once, a child process loads the models
     vocals.feed(chunk, sample_rate)        # never blocks; chunk is (frames,) or (frames, channels)
     heard = vocals.poll()                  # never blocks; heard.presence .phrases .song
     vocals.hint("Artist", "Title")         # optional: a fingerprint named the song
@@ -11,6 +11,8 @@
     for phrase in heard.phrases:
         item = curator.consider(phrase, ShowState(chapter, tension, drop))     # Item or None
     curator.hide_that(); curator.more_words(); curator.fewer_words(); curator.new_song()
+
+    words = confirmed(heard_words, lines, offset, least)    # database words of a known song that were heard
 
 A phrase is shown only with proof that does not come from the model's own confidence: timed lyrics of the
 song (then the database text is shown), a second transcriber that heard the same words, or a repeat.
@@ -34,6 +36,7 @@ import zlib
 from collections import deque
 from dataclasses import asdict, dataclass, field, replace
 from difflib import SequenceMatcher
+from itertools import groupby
 from math import exp, gcd, log
 from pathlib import Path
 
@@ -133,6 +136,7 @@ class Heard:
     presence: float = 0.0
     phrases: list[Phrase] = field(default_factory=list)
     song: Song | None = None
+    now: float = 0.0                        # stream seconds fed so far
 
 
 @dataclass(frozen=True)
@@ -345,12 +349,17 @@ def align(reference: list[str], hypothesis: list[str]) -> tuple[int, int]:
     return row[-1]
 
 
+def written(line: str) -> list[str]:
+    """The words of a lyric line as written, without [..] notes, brackets and note signs."""
+    return [w for w in re.sub(r"\[.*?\]|[()\u266a]", " ", line).split() if plain(w)]
+
+
 def parse_lrc(text: str) -> list[tuple[float, list[str]]]:
     """[(line start, words as written)] without [..] notes."""
     lines = re.findall(r"\[(\d+):(\d+(?:\.\d+)?)\]([^\n]*)", text)
     out = []
     for m, s, line in lines:
-        words = [w for w in re.sub(r"\[.*?\]|[()\u266a]", " ", line).split() if plain(w)]
+        words = written(line)
         if words:
             out.append((int(m) * 60 + float(s), words))
     return out
@@ -387,17 +396,17 @@ class Curator:
         self._reload()
 
     def _reload(self):
-        """words.json can be edited during the show; a broken edit keeps the last good rules."""
-        changed = self.path.stat().st_mtime
-        if changed != self.read_at:
-            self.read_at = changed
-            try:
+        """words.json can be edited during the show; a broken or missing file keeps the last good rules."""
+        try:
+            changed = self.path.stat().st_mtime
+            if changed != self.read_at:
                 self.rules = json.loads(self.path.read_text())
                 self._log({"rules": "loaded"})
-            except ValueError as error:
-                if self.rules is None:
-                    raise
-                self._log({"rules": f"not loaded, keeping the old ones: {error}"})
+            self.read_at = changed
+        except (OSError, ValueError) as error:
+            if self.rules is None:
+                raise
+            self._log({"rules": f"not loaded, keeping the old ones: {error}"})
 
     def consider(self, phrase: Phrase, state: ShowState = ShowState()) -> Item | None:
         self._reload()
@@ -414,8 +423,13 @@ class Curator:
         self.memory = replace(self.memory, strictness=min(0.9, max(0.0, now + direction * learn["step"])))
         self._log({"operator": action, "strictness": self.memory.strictness, "banned": sorted(self.memory.banned)})
 
-    def hide_that(self):
-        self.memory = replace(self.memory, banned=self.memory.banned | set(self.memory.shown))
+    def banned(self, text: str) -> bool:
+        return any(key(w) in self.memory.banned for w in text.split())
+
+    def hide_that(self, text: str | None = None):
+        """text = what is on screen; None: the last decided words."""
+        words = self.memory.shown if text is None else filter(None, map(key, text.split()))
+        self.memory = replace(self.memory, banned=self.memory.banned | set(words))
         self._tune(1, "hide_that")
 
     def more_words(self):
@@ -434,8 +448,10 @@ class Curator:
                 out.write(json.dumps({"time": round(time.time(), 1), **entry}) + "\n")
 
 
-def align_lines(heard: list[Word], lines: list[tuple[float, list[str]]], least: int = 2) -> list[list[Word]]:
-    """The database's lines that the heard words confirm, whole, with heard word times (others interpolated)."""
+def align_lines(heard: list[Word], lines: list[tuple[float, list[str]]], least: int = 2,
+                heard_only: bool = False) -> list[list[Word]]:
+    """The database's lines that the heard words confirm, with heard word times: whole (other times
+    interpolated), or with `heard_only` the longest row of `least` or more words that were all heard."""
     flat = [(n, word) for n, (_, line) in enumerate(lines) for word in line]
     matcher = SequenceMatcher(None, [key(w) for _, w in flat], [key(w) for w in heard], autojunk=False)
     at = {b.a + i: heard[b.b + i] for b in matcher.get_matching_blocks() for i in range(b.size)}
@@ -443,6 +459,12 @@ def align_lines(heard: list[Word], lines: list[tuple[float, list[str]]], least: 
     for _, line in lines:
         known = {k: at[first + k] for k in range(len(line)) if first + k in at}
         first += len(line)
+        if heard_only:
+            rows = ([k for _, k in row] for _, row in groupby(enumerate(sorted(known)), lambda p: p[1] - p[0]))
+            row = max(rows, key=len, default=[])
+            if len(row) >= least:
+                out.append([Word(known[k].start, known[k].end, line[k], 1.0) for k in row])
+            continue
         if len(known) < max(least, LINE_MATCH * len(line)):
             continue
         starts = np.interp(range(len(line)), list(known), [w.start for w in known.values()])
@@ -450,6 +472,19 @@ def align_lines(heard: list[Word], lines: list[tuple[float, list[str]]], least: 
         out.append([Word(round(float(a), 2), round(float(known[k].end if k in known else a + 0.3), 2), text, 1.0)
                     for k, (a, text) in enumerate(zip(starts, line))])
     return out
+
+
+def near(heard: list[Word], lines: list[tuple[float, list[str]]], offset: float) -> list[tuple[float, list[str]]]:
+    """The lines that `offset` (song position - stream time) puts at these heard words."""
+    first, last = heard[0].start + offset, heard[-1].end + offset
+    return [(at, line) for at, line in lines if first - 8 <= at <= last + 2]
+
+
+def confirmed(heard: list[Word], lines: list[tuple[float, list[str]]], offset: float, least: int) -> tuple[Word, ...]:
+    """Database words to show for heard words, from one line that `offset` (song position - stream time) puts at
+    this moment. Each word shown was heard there: a position alone shows nothing."""
+    found = align_lines(heard, near(heard, lines, offset), least, heard_only=True)
+    return tuple(max(found, key=len)) if found else ()
 
 
 # ---- the lyric finder (actions: disk and network) ----
@@ -527,6 +562,34 @@ class Finder:
         self.known = {tuple(d["song"]): parse_lrc(d["lrc"])
                       for d in (json.loads(p.read_text()) for p in folder.glob("*.json"))}
         self.phrases: deque[list[Word]] = deque(maxlen=6)
+        self.jobs: queue.Queue | None = None
+
+    def background(self):
+        """From now on online lookups run in their own thread: add() and hint() do not wait for the network."""
+        self.jobs = queue.Queue()
+        threading.Thread(target=self._work, daemon=True).start()
+
+    def _work(self):
+        while True:
+            job, args = self.jobs.get()
+            try:
+                job(*args)
+            except Exception as error:
+                print(f"vocals: lyric lookup failed: {type(error).__name__}: {error}", flush=True)
+
+    def _online(self, job, *args):
+        if self.jobs is None:
+            job(*args)
+        elif job != self.search or self.jobs.empty():          # a heard line waits only when nothing else does
+            self.jobs.put((job, args))
+
+    def hint(self, artist: str, title: str):
+        self._online(self.fetch, artist, title)
+
+    def search(self, line: str):
+        reply = _get_json("https://api.audd.io/findLyrics/", {"q": line, "api_token": AUDD_TOKEN})
+        for hit in (reply.get("result") or [])[:3]:
+            self.fetch(hit["artist"], hit["title"])
 
     def fetch(self, artist: str, title: str):
         if (artist, title) in self.known or not self.online:
@@ -542,7 +605,7 @@ class Finder:
 
     def best(self) -> Song | None:
         found = None
-        for (artist, title), lyrics in self.known.items():
+        for (artist, title), lyrics in list(self.known.items()):       # a lookup may add one meanwhile
             places = [place(p, lyrics) for p in self.phrases]
             strong = [(words, offset) for words, offset in places if len(words) >= 3]
             if not any(len(words) >= 3 for words, _ in places[-3:]):     # not heard lately: another song plays
@@ -556,13 +619,6 @@ class Finder:
                 found = Song(artist, title, round(strong[::-1][best][1], 2), distinct[best])
         return found
 
-    def exact(self, song: Song, phrase: list[Word], least: int) -> tuple[Word, ...]:
-        """One whole database line that the phrase confirms with `least` words or more. No line with holes."""
-        first, last = phrase[0].start + song.offset, phrase[-1].end + song.offset
-        near = [(at, line) for at, line in self.known[song.artist, song.title] if first - 8 <= at <= last + 2]
-        lines = align_lines(phrase, near, least)
-        return tuple(max(lines, key=len)) if lines else ()
-
     def add(self, phrase: list[Word]) -> Song | None:
         self.phrases.append(phrase)
         song = self.best()
@@ -570,13 +626,10 @@ class Finder:
             for artist, title, lrc in self.index.find([w.text for w in phrase]):
                 self.known[artist, title] = parse_lrc(lrc)
             while len(self.known) > 100:                     # candidates, oldest first
-                del self.known[next(iter(self.known))]
+                del self.known[next(iter(list(self.known)))]
             song = self.best()
         if song is None and self.online and len(phrase) >= 5:
-            reply = _get_json("https://api.audd.io/findLyrics/",
-                              {"q": " ".join(w.text for w in phrase), "api_token": AUDD_TOKEN})
-            for hit in (reply.get("result") or [])[:3]:
-                self.fetch(hit["artist"], hit["title"])
+            self._online(self.search, " ".join(w.text for w in phrase))
             song = self.best()
         return song
 
@@ -791,7 +844,7 @@ class Pipeline:
             self.song = self.finder.add(words)
             if self.song:
                 run = json.loads(RULES.read_text())["proof"]["lyrics_min_run"]
-                lyric = self.finder.exact(self.song, words, run)
+                lyric = confirmed(words, self.finder.known[self.song.artist, self.song.title], self.song.offset, run)
         except (OSError, ValueError, KeyError, sqlite3.Error) as error:      # words still flow
             print(f"vocals: lyric search failed: {error}", flush=True)
         level, clarity = self.meter(samples, rate)
@@ -885,35 +938,37 @@ def prepare(folder: Path, limit: int | None, language: str):
 
 # ---- the child process ----
 
-def _transcribe(phrases: queue.Queue, hints: queue.Queue, events, names: list[str], language: str):
-    finder = Finder()
+def _transcribe(phrases: queue.Queue, hints: queue.Queue, events, names: list[str], language: str, online: bool):
+    finder = Finder(online=online)
+    finder.background()
     pipeline, song = Pipeline(names, VERIFY, language, finder), None
     while True:
         start, samples, presence, rate = phrases.get()
         try:
             while not hints.empty():
-                finder.fetch(*hints.get_nowait())
-        except (OSError, ValueError) as error:
-            print(f"vocals: lyric fetch failed: {error}", flush=True)
-        phrase = pipeline(start, samples, rate, presence)
-        if pipeline.song != song:
-            song = pipeline.song
-            events.put(("song", song))
-        if phrase:
-            events.put(("phrase", phrase))
-        if pipeline.others:
-            DATA.mkdir(exist_ok=True)
-            with open(DATA / "vocals-scoreboard.jsonl", "a") as log_file:
-                log_file.write(json.dumps({"time": time.time(), "rows": pipeline.board.table()}) + "\n")
+                finder.hint(*hints.get_nowait())
+            phrase = pipeline(start, samples, rate, presence)
+            if pipeline.song != song:
+                song = pipeline.song
+                events.put(("song", song))
+            if phrase:
+                events.put(("phrase", phrase))
+            if pipeline.others:
+                DATA.mkdir(exist_ok=True)
+                with open(DATA / "vocals-scoreboard.jsonl", "a") as log_file:
+                    log_file.write(json.dumps({"time": time.time(), "rows": pipeline.board.table()}) + "\n")
+        except Exception as error:          # one bad phrase must not end the words of the night
+            print(f"vocals: a phrase was lost: {type(error).__name__}: {error}", flush=True)
 
 
-def _child(chunks, events, names: list[str], language: str):
+def _child(chunks, events, names: list[str], language: str, online: bool):
     os.nice(5)                       # Magic and the director come first
     listener = Listener(Tagger())
     phrases: queue.Queue = queue.Queue(maxsize=2)
     hints: queue.Queue = queue.Queue()
     if names:
-        threading.Thread(target=_transcribe, args=(phrases, hints, events, names, language), daemon=True).start()
+        args = (phrases, hints, events, names, language, online)
+        threading.Thread(target=_transcribe, args=args, daemon=True).start()
     while mp.parent_process().is_alive():
         try:
             item = chunks.get(timeout=1.0)
@@ -940,14 +995,16 @@ def _child(chunks, events, names: list[str], language: str):
 class Vocals:
     """The live pipeline. `variant` drives the output, `compete` only logs to data/vocals-scoreboard.jsonl."""
 
-    def __init__(self, variant: str | None = ACTIVE, compete: tuple[str, ...] = (), language: str = "en"):
+    def __init__(self, variant: str | None = ACTIVE, compete: tuple[str, ...] = (), language: str = "en",
+                 online: bool = FIND_ONLINE):
         context = mp.get_context("spawn")
         self._chunks = context.Queue(maxsize=200)
         self._events = context.Queue()
-        self._position = 0
-        self._heard = Heard()
+        self._position, self._rate = 0, RATE
+        self._heard, self._reported = Heard(), False
         names = [variant, *compete] if variant else []
-        self.process = context.Process(target=_child, args=(self._chunks, self._events, names, language), daemon=True)
+        args = (self._chunks, self._events, names, language, online)
+        self.process = context.Process(target=_child, args=args, daemon=True)
         self.process.start()
 
     def _send(self, item) -> None:
@@ -960,6 +1017,7 @@ class Vocals:
         chunk = np.array(chunk, np.float32)      # copy: audio callbacks reuse their buffer
         self._send(("audio", self._position, chunk, int(sample_rate)))
         self._position += len(chunk)
+        self._rate = int(sample_rate)
 
     def hint(self, artist: str, title: str) -> None:
         self._send(("hint", artist, title))
@@ -978,9 +1036,13 @@ class Vocals:
             else:
                 phrases.append(value)
         alive = self.process.is_alive()
-        return Heard(self._heard.presence if alive else 0.0, phrases, self._heard.song)
+        if not alive and not self._reported:
+            self._reported = True
+            print("vocals: the transcriber stopped: no more words", flush=True)
+        return Heard(self._heard.presence if alive else 0.0, phrases, self._heard.song, self._position / self._rate)
 
     def close(self) -> None:
+        self._chunks.cancel_join_thread()       # a dead child reads nothing: the exit must not wait for it
         self._send(None)
         self.process.join(timeout=2)
         if self.process.is_alive():
