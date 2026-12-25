@@ -1,6 +1,6 @@
 # MMV skills (Magic Music Visuals)
 
-Claude Code skills that generate, edit and verify Magic Music Visuals scenes (`.magic`). Built on 2026-11-04 against MagicBeta 3.0b6 on macOS arm64.
+Claude Code skills that generate, edit and verify Magic Music Visuals scenes (`.magic`), and a complete live [VJ show](#vj-show) made with them. Built on 2026-11-04 against MagicBeta 3.0b6 on macOS arm64.
 
 ## Skills
 
@@ -16,6 +16,36 @@ Claude Code skills that generate, edit and verify Magic Music Visuals scenes (`.
 | [mmv-output-mapping](mmv-output-mapping) | Syphon out, resolution, mapping-app workflow, calibration scene generator, fullscreen, NDI bridging, export |
 | [mmv-vj-performance](mmv-vj-performance) | Set structure, playlist, live editing, frame budget, safety, pre-show checklist |
 | [mmv-scene-recipes](mmv-scene-recipes) | Recipe index, a full retro sunset generator (5 palettes, 5 original ISF shaders), sketches for more looks |
+
+## VJ show
+
+[vj-show](vj-show) is a live show for Magic that works from the sound of the Mac alone, with any music. Magic draws the picture. A helper program, the director, follows beats and song parts and chooses the looks. It has 64 looks, soft changes that become a hard cut only into a drop, a flash limit on the final picture, and sung words in the picture.
+
+```bash
+vj-show/show            # installs what is missing, builds, opens Magic, starts the director
+vj-show/show --dry-run  # the same without Magic: says what it found
+```
+
+You need a Mac, Magic and Homebrew. One step stays by hand: a Multi-Output Device in Audio MIDI Setup that sends the sound to your speakers and to BlackHole 2ch. An Akai MIDI Mix is optional.
+
+| Read | For |
+|---|---|
+| [Manual](vj-show/MANUAL.md), [with pictures](https://abossard.github.io/mmv-skills/vj-show/) | start, options, controls, emergency |
+| [DESIGN.md](vj-show/DESIGN.md) | parts, rules and decisions |
+| [verification.md](vj-show/docs/verification.md), [verify-harness.md](vj-show/docs/verify-harness.md) | the 14 gates and how to run them |
+| [words.md](vj-show/docs/words.md) | the words in the picture |
+
+`python3 vj-show/verify.py` tests the show in the real Magic. A gate passes or fails only by its target. Measured on one MacBook Pro M1 Max on 2026-12-25, with other work in operation:
+
+| Gate | Target | Measured |
+|---|---|---|
+| Frame rate at 1920x1080, 64 looks and 3 transitions | at least 57 frames per second | lowest 83.7 |
+| Cut on a known or armed drop | at most 100 ms after the downbeat | 42 ms |
+| Light follows a hit in the sound | at most 45 ms | 38 ms, without display and speakers |
+
+Not proven yet: the reaction of each look, soft changes, the stop of the director, the song position and the MIDI Mix with the current code, drops found in live music, and the show in the hands of a new operator. The words in the show do not reach their goal of 98 % right words, and they come late. A better word pipeline exists as a prototype and is not in the show.
+
+13 looks use borrowed shaders that are not in this repository. The show skips them when they are missing. 8 looks have a non-commercial licence: see `licence` in [looks.json](vj-show/looks.json).
 
 ## Install
 
@@ -112,6 +142,7 @@ The format research, the `magicproj` CLI and `Builder`, and the module parameter
 
 ## Licence
 
+- The looks of the VJ show name the author and licence of each shader in `vj-show/looks.json`. Some are non-commercial.
 - Code, shaders, templates and docs: MIT, see `LICENSE`.
 - Magic Music Visuals is a product of Color & Music, LLC. This project is independent and not affiliated with or endorsed by them.
 - It includes no file from Magic's application bundle (modules, shaders, sample projects, User's Guide, help text). `mmv-core/scripts/magic_modules_v3.json` and `mmv-core/references/module-catalog.md` list parameter names, defaults, option lists and ranges as interoperability data. Shader description text is not copied.
