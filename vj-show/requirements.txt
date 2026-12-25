@@ -10,12 +10,14 @@ pyobjc-framework-Cocoa>=11
 moderngl>=5.12
 shazamio>=0.9
 onnxruntime>=1.20
-pywhispercpp>=1.5
 huggingface_hub>=1.0
 tokenizers>=0.20,<1
 pytest>=8
-# the Metal GPU models: Apple Silicon only; elsewhere the words use the CPU models
+# the speech engines of the words: Apple Silicon only; elsewhere the show has no words
 mlx-whisper>=0.4.3; platform_machine == 'arm64'
+parakeet-mlx>=0.5; platform_machine == 'arm64'
+torch>=2.4; platform_machine == 'arm64'
+transformers>=5; platform_machine == 'arm64'
 # a package feed lists these newer wheels but does not serve them (404): mlx 0.33, glcontext 3.3
 glcontext<3.3
 mlx<0.33; platform_machine == 'arm64'

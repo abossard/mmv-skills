@@ -11,8 +11,8 @@
 |---|---|
 | `--library` | keeps the songs it hears and knows the indexed ones (`data/`) |
 | `--online` | song names and lyrics from the network |
-| `--small-models` | words from the CPU models |
-| `--language CODE` | fixed language; default: detected |
+| `--words fast` | words come sooner, fewer of them |
+| `--words light` | words from one speech engine: little load |
 | `--midi-map FILE` | the map that `director.py learn` made |
 | `--size WxH` | render size |
 | `--dry-run` | install, check, build; say what was found; Magic is not opened |
@@ -173,22 +173,12 @@ When the page is closed, the Solo lights show the chapter.
 **User decision: word quality comes before performance.** Large models are allowed and run on the machine of the director. First find the best word quality. Cut for performance only after that. Report the cost of each model.
 
 Where words come from:
-1. **Song not recognized:** live transcription (Whisper). A word shows only with proof: lyrics or a second transcriber agree.
+1. **Song not recognized:** live transcription. A word shows only with proof: speech engines of different families agree, or lyrics confirm it.
 2. **Song recognized by fingerprint, position sure:** the stored words of that song, at their stored times, while a voice is heard. No live confirmation.
-3. `index` makes the stored words ahead of time, for every song with a voice: transcription of the voice, checked by a second model, and timed lyrics when found. Only proven words are stored.
+3. `index` makes the stored words ahead of time, for every song with a voice: the engines of the live words on the whole song, and timed lyrics when found. Only proven words are stored.
 4. Stored words are found only through the fingerprint identity of the song. Never by file name.
 
-Models: on Apple Silicon `gpu-turbo` (whisper large-v3-turbo) checked by `cpu-small`; elsewhere and with `--small-models`, `cpu-small` checked by `cpu-base`. The language is detected: a fixed language translates other songs, and two models can agree on words that nobody sang.
-
-Measured (9 excerpts of 90 s of songs with timed lyrics, mix only, M1 Max with other load):
-
-| | small | large |
-|---|---|---|
-| heard words that are in the lyrics | 50 % | 71 % |
-| words shown | 1 | 29 |
-| shown words that are right | 1 of 1 | 27 of 29 (93 %) |
-
-93 % is under the 98 % of verification gate 14.
+Models: four speech engines of different families (Apple SpeechTranscriber, Parakeet v2, Whisper large-v3-turbo, a lyrics CTC model). A word needs three of them at the same place; the confidence of one model is no proof. `--words fast` and `--words light` are the other rules. All engines are English: in another language, almost no word shows. They need an Apple Silicon Mac. Rules, measured numbers and cost: `docs/words.md` and `docs/live-lyrics-architecture.md`.
 
 Rules:
 - With an emotion, hero and line texts use the word modes of the emotion.

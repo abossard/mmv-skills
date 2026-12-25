@@ -2,7 +2,7 @@
 
 The task: get words from a voice in a live stream of any song, with no setup. A wrong word is the worst failure. No word is better.
 
-**State: prototype.** It is `.work/words-research/live.py` (not in git). The show code does not use it.
+**State: in the show.** `vocals.py` and `engines.py` run these pipelines. `--words` chooses one, see `words.md`.
 
 **M** = measured here. **S** = from the linked source.
 
@@ -20,9 +20,10 @@ Three pipelines. The rows are from the end-to-end run: audio plays into the modu
 | **default** | 3 of 4: Apple, Parakeet v2, Whisper turbo, lyrics CTC | 98.7 %, 37.1 | 99.4 %, 19.6 | 5.2 / 8.8 s | 0 | 6.1 GB |
 | fast | 3 of 3: Apple, Parakeet v2, lyrics CTC, every 1 s | 97.9 %, 17.7 | 97.0 %, 8.6 | 1.8 / 2.8 s | 0 | 4.5 GB |
 | light | Apple, confidence 0.9 or more (4 songs only) | 98.2 %, 20.0 | 100 %, 8.2 | 2.8 / 6.0 s | 0 | none |
-| `vocals.py` today, offline | phrases, Whisper turbo and small must agree | 99.1 %, 9.3 | 100 %, 1.0 | not measured | 0 | in the show |
+| the show before, offline | phrases, Whisper turbo and small must agree | 99.1 %, 9.3 | 100 %, 1.0 | not measured | 0 | in the show |
 
-- default and fast: the 12 counted held-back songs and 4 instrumentals. `vocals.py`: the same songs. light: 4 songs and 2 instrumentals.
+- default and fast: the 12 counted held-back songs and 4 instrumentals. The show before: the same songs. light: 4 songs and 2 instrumentals.
+- These rows are from the research code. The show gets the same words from its engines and its gate: 40 windows and 9000 gate steps gave identical output.
 - The machine also did other work (load average 20 to 55). The delay is larger than on a free machine. A free machine was not measured.
 - "fast" shown words are below 98 % against the lyric sheet. 99.6 % of them are in the sheet or are heard on the clean vocal stem.
 - Without the Apple engine (macOS before 26), each pipeline changes to the three other engines of default: 2 of 3 agree, in 2 windows, 3 words in a row. Offline: 99.0 %, 43.7 right words/min held-back, delay 3.6 s plus compute. It was not run end to end.
@@ -80,7 +81,7 @@ Reference: the activity of the clean stem, 0.5 s steps. Each row shows the thres
 | level of HTDemucs vocals | -31.7 dBFS | 0.88 | 0.91 | 0.02 |
 | level of HTDemucs vocals against the mix | -27.9 dB | 0.90 | 0.87 | 0.05 |
 | Silero VAD on HTDemucs vocals | 0.0125 | 0.78 | 0.85 | 0.12 |
-| CED sound tagger on the mix (`vocals.py`) | 0.24 | 0.87 | 0.77 | 0.26 |
+| CED sound tagger on the mix (the show before) | 0.24 | 0.87 | 0.77 | 0.26 |
 | Silero VAD on the mix | 0.001 | 0.94 | 0.64 | 0.54 |
 
 - Silero is a speech detector. Its values on singing are near 0. Do not use it to gate singing.
@@ -171,23 +172,12 @@ same input, ring buffer and resampling
 | Engines late | a window is skipped | queue of one window; Whisper every 4 s; or the rule without Whisper |
 | Not English | not measured | Parakeet v2 is English only, the Apple helper uses `en_US`, Whisper gets `language="en"` |
 | macOS before 26, or no Swift compiler | no Apple engine | the pipeline changes by itself to the three other engines |
-| Window shorter than 1 s | the tagger failed in the first test | presence starts after 0.5 s of audio |
 
 `no_speech_threshold` of Whisper stays at its default. It was not tuned: the agreement rule already removes text on silence.
 
-## Use the prototype
-
-```sh
-.work/words-research/.venv/bin/python .work/words-research/live.py --download
-.work/words-research/.venv/bin/python .work/words-research/live.py --check
-.work/words-research/.venv/bin/python .work/words-research/live.py SONG.mp3 --variant default
-```
-
-It has the interface of `vocals.py`. To use it in the show: import it as `vocals`, add `parakeet-mlx`, `transformers` and `torch` to the requirements, and add the Parakeet and CTC downloads to `setup.sh`. The prototype reads them from `.work/words-research/models`.
-
 ## Measure again
 
-In `.work/words-research/exp` (the test data stays out of git): `build_set.py`, `inst.py`, `inst2.py` (test set), `windows.py` (engine runs), `longform.py` (reference and WER), `score.py` (choice of rules), `evaluate.py`, `e2e.py`, `baseline.py`, `vad.py`, `wer.py`.
+The research scripts and test data are not in git. In `.work/words-research/exp`: `build_set.py`, `inst.py`, `inst2.py` (test set), `windows.py` (engine runs), `longform.py` (reference and WER), `score.py` (choice of rules), `evaluate.py`, `e2e.py`, `baseline.py`, `vad.py`, `wer.py`.
 
 ## Limits
 

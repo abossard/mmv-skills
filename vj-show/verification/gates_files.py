@@ -11,6 +11,7 @@ from scipy.signal import resample_poly
 
 import build
 import director
+import engines
 import magicproj as m
 import vocals
 
@@ -114,24 +115,23 @@ def gate10(folder, audio):
 
 
 def words_shown(folder, name, x, rate, lyrics=None):
-    """A recording through the word path of a default run of vocals.py (listener, both transcribers, policy)
+    """A recording through the word path of a default run of vocals.py (engines, gate, policy)
     -> (the items the policy shows, the phrases heard). lyrics = (song, LRC text) is a lyric file that is known
     then; nothing is looked up."""
     store = folder / f"{name}_lyrics"
     store.mkdir(exist_ok=True)
     if lyrics:
         (store / "given.json").write_text(json.dumps({"song": lyrics[0], "lrc": lyrics[1]}))
-    listener, curator = vocals.Listener(vocals.Tagger()), vocals.Curator(log_file=folder / f"{name}.decisions.jsonl")
-    pipeline = vocals.Pipeline([vocals.ACTIVE], vocals.VERIFY, vocals.LANGUAGE, vocals.Finder(store))
+    curator = vocals.Curator(log_file=folder / f"{name}.decisions.jsonl")
+    recognizer = vocals.Recognizer(finder=vocals.Finder(store))
     x = x.astype(np.float32)
     wavfile.write(folder / f"{name}.wav", rate, x)
     shown, phrases = [], []
-    for i in range(0, len(x), rate):
-        for kind, at, value in listener.push(x[i:i + rate], rate):
-            if kind == "phrase" and (phrase := pipeline(at, value[0], rate, value[1])):
-                phrases.append(phrase)
-                if item := curator.consider(phrase):
-                    shown.append(item)
+    for end, window in vocals.cuts(x, rate, recognizer.variant.hop):
+        for phrase in recognizer(end, window, rate):
+            phrases.append(phrase)
+            if item := curator.consider(phrase):
+                shown.append(item)
     return shown, phrases
 
 
@@ -139,8 +139,8 @@ def quiet_only_restyles(phrases):
     """The policy on each phrase at a loud and at a quiet voice level: the same text, another style.
     -> (holds, number of phrases that were shown)."""
     rules = json.loads(vocals.RULES.read_text())
-    heard = tuple(vocals.Word(100 + i / 2, 100.4 + i / 2, w, 0.95) for i, w in enumerate("fall in your arms".split()))
-    sure = vocals.Phrase(heard, heard, level_db=-6.0)        # so that the check is never empty
+    heard = tuple(vocals.Word(100 + i / 2, 100.4 + i / 2, w) for i, w in enumerate("fall in your arms".split()))
+    sure = vocals.Phrase(heard, level_db=-6.0)        # so that the check is never empty
     compared, holds = 0, True
     for phrase in [sure, *phrases]:
         loud, quiet = (vocals.decide(vocals.Memory(), replace(phrase, level_db=db), vocals.ShowState(), rules)[1]
@@ -154,7 +154,7 @@ def quiet_only_restyles(phrases):
 def lyrics_from_files(folder, audio):
     """Local songs whose looked-up lyrics are heard in their vocal stem, one after the other -> (name, lyrics timed
     to this file, 90 s of it, its rate, position of that part, the same with the voice 12 dB down)."""
-    listener = vocals.Transcriber("gpu-turbo", "en")
+    transcribe = engines.load("turbo")
     for song in songs(audio.music, stems=True)[:60]:
         tags = {k.lower(): v for k, v in probe(song)["format"].get("tags", {}).items()}
         if "artist" not in tags or "title" not in tags:
@@ -165,11 +165,11 @@ def lyrics_from_files(folder, audio):
         if len(reference) < 8:
             continue
         start = max(0, int(reference[0][0]) - 5)
-        voice = whole_stem(song, "vocal", vocals.RATE, start, 90)  # clean voice, which the show never gets
+        voice = whole_stem(song, "vocal", engines.RATE, start, 90)  # clean voice, which the show never gets
         if voice is None:
             continue
-        step = 28 * vocals.RATE
-        chunks = [[(start + i / vocals.RATE + at, w) for at, _, text, _ in listener.raw(voice[i:i + step])
+        step = 28 * engines.RATE
+        chunks = [[(start + i / engines.RATE + at, w) for at, _, text, _ in transcribe(voice[i:i + step])
                    for w in vocals.plain(text)] for i in range(0, len(voice), step)]
         reference, share = retime(reference, chunks)
         if share < 0.4:                                            # not the words of this song

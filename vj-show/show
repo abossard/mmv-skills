@@ -6,8 +6,7 @@
 #
 #   --library          remember songs, and know the ones of `director.py index`
 #   --online           song names and lyrics from the network
-#   --small-models     words with the small models on the CPU
-#   --language CODE    the language of the singing; default: detected
+#   --words NAME       default, fast (words come sooner) or light (one engine, little load)
 #   --midi-map FILE    the map that `director.py learn` made
 #   --dry-run          install, check and build, then say what was found; Magic is not opened
 set -euo pipefail

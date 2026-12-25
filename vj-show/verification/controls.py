@@ -36,9 +36,9 @@ class Singer:
         phrases = []
         if self.sings and self.t >= self.next:
             self.next = self.t + 5
-            said = tuple(vocals.Word(self.t - 1 + i / 4, self.t - 0.8 + i / 4, w, 0.99) for i, w in enumerate(PHRASE))
-            phrases.append(vocals.Phrase(said, said))
-        return vocals.Heard(1.0, phrases, None, self.t)
+            said = tuple(vocals.Word(self.t - 1 + i / 4, self.t - 0.8 + i / 4, w) for i, w in enumerate(PHRASE))
+            phrases.append(vocals.Phrase(said))
+        return vocals.Heard(phrases, None, self.t)
 
     def close(self):
         pass
@@ -196,13 +196,12 @@ def gate11(folder, audio):
             out[control] = there and near(start) and bool(np.abs(goal - start).max() > 0.1)
         press("hold")
 
-        strictness = json.loads(vocals.RULES.read_text())["learn"]["strictness"]
         press("more")
         more = operator()
-        out["more"] = more.get("operator") == "more_words" and more["strictness"] < strictness
+        out["more"] = more.get("operator") == "more_words" and more["pace"] < 1
         press("fewer")
         fewer = operator()
-        out["fewer"] = fewer.get("operator") == "fewer_words" and fewer["strictness"] > more.get("strictness", 1)
+        out["fewer"] = fewer.get("operator") == "fewer_words" and fewer["pace"] > more.get("pace", 4)
 
         turn("words", 127)
         out["words_without_text"] = peak(4) == 0

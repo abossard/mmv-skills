@@ -31,10 +31,10 @@ install() {
 py() { "$PY" -c "import sys; sys.path.insert(0, '$SHOW')
 $1"; }
 
-PACKAGES='import platform, mido, rtmidi, sounddevice, numpy, scipy, PIL, mir_eval, moderngl, shazamio, onnxruntime, pywhispercpp, huggingface_hub, tokenizers
-if platform.machine() == "arm64": import mlx_whisper'
-MODELS='import emotion, vocals
-[vocals.model_path(*m) for m in vocals.models()]
+PACKAGES='import platform, mido, rtmidi, sounddevice, numpy, scipy, PIL, mir_eval, moderngl, shazamio, onnxruntime, huggingface_hub, tokenizers
+if platform.machine() == "arm64": import mlx_whisper, parakeet_mlx, torch, transformers'
+MODELS='import platform, emotion, engines
+if platform.machine() == "arm64": [engines.model(name) for name in engines.REPOS]
 assert emotion.MODEL.exists(), "emotion model missing"'
 
 present() {
@@ -60,6 +60,8 @@ doctor() {
   check FAIL "Python 3.12 environment" "$rerun" py 'assert sys.version_info[:2] == (3, 12), sys.version'
   check FAIL "Python packages" "$rerun" py "$PACKAGES"
   check FAIL "Models load and run" "$rerun (needs network once)" "$PY" "$SHOW/vocals.py" --check
+  check WARN "Apple speech engine (words)" "macOS 26 and the Swift compiler: xcode-select --install; without it the other engines prove the words" py '
+import engines; engines.load("apple")'
   check WARN "Emotion model loads and runs" "$rerun (only for the emotions of a library)" py '
 import emotion; emotion.text_model()(["hello"])'
   check FAIL "ffmpeg" "brew install ffmpeg" command -v ffmpeg

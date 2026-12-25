@@ -7,8 +7,7 @@ builds and starts all of it.
     director.py run [--size WxH] [--seconds N] [--dry-run]                  live
         --library        remember songs, and know the indexed ones: position, drops, stored words, emotion
         --online         song names (Shazam) and lyrics from the network
-        --small-models   words with the small models on the CPU
-        --language CODE  the language of the singing; default: detected
+        --words NAME     default, fast (words come sooner) or light (one engine, little load): docs/words.md
         --midi-map FILE  the MIDI map that `learn` made, instead of the factory map
     director.py index DIR [--online] [--jobs N]     add a music folder to the library, with its words (resumable)
     director.py learn                               teach the MIDI Mix map
@@ -1507,14 +1506,14 @@ def compact(folder):
 
 
 def words_to_prepare(library):
-    """[(id, file, stems file, lyric lines)] of the indexed songs that may have a voice."""
+    """[(id, file, lyric lines)] of the indexed songs that may have a voice."""
     out = []
     for key, entry in library.items():
         cue = entry["cue"]
         path = next((Path(p) for p in cue.get("files", ()) if Path(p).is_file()), None)
         if path and cue.get("vocals") != []:                    # [] = the vocal stem is silent
             lines = [(at, vocals.written(text)) for at, text in cue.get("lyrics") or () if text]
-            out.append((key, path, find_stems(path), lines))
+            out.append((key, path, lines))
     return out
 
 
@@ -1863,7 +1862,7 @@ def loopback(devices):
     return next((name for wanted in LOOPBACKS for name in inputs if name.startswith(wanted)), None)
 
 
-def open_words(online, size, library, models, language):
+def open_words(online, size, library, variant):
     """The words of the show, or None where this computer cannot draw them."""
     try:
         from words import Screen
@@ -1872,15 +1871,14 @@ def open_words(online, size, library, models, language):
         print("no words:", type(e).__name__, e, flush=True)
         return None
     curator = vocals.Curator(log_file=DATA / "words-decisions.jsonl")
-    return Words(vocals.Vocals(*models, language=language, online=online, library=library), curator, screen)
+    return Words(vocals.Vocals(variant, online=online, library=library), curator, screen)
 
 
-def run(seconds=None, online=False, size=(1920, 1080), library=None, small_models=False, language=vocals.LANGUAGE,
-        midimap=None, dry_run=False):
+def run(seconds=None, online=False, size=(1920, 1080), library=None, variant="default", midimap=None,
+        dry_run=False):
     """library = the folder of the song library; None: the run reads and keeps no song."""
     import sounddevice as sd
     blocks = queue.Queue()
-    models = vocals.SMALL if small_models else (vocals.ACTIVE, vocals.VERIFY)
     looks = here(load_looks())
 
     def find_input():
@@ -1901,7 +1899,7 @@ def run(seconds=None, online=False, size=(1920, 1080), library=None, small_model
         midi = next((n for n in mido.get_input_names() if CONTROLLER in n), "none, the show runs by itself")
         print(f"audio input: {loopback(sd.query_devices()) or 'none found, install ' + DEVICE}\n"
               f"MIDI Mix: {midi}\nlibrary: {library or 'off'}\nnetwork: {'on' if online else 'off'}\n"
-              f"words: {models[0]} checked by {models[1]}, language {language}\nlooks: {len(looks)}")
+              f"words: {variant}\nlooks: {len(looks)}")
         return
     listener = Listener(load_library(library) if library else {})
     try:
@@ -1912,7 +1910,7 @@ def run(seconds=None, online=False, size=(1920, 1080), library=None, small_model
         rate, stream = 48000, None
     resample = Resampler(rate)
     print(f"{device} at {rate} Hz, {len(listener.library)} known songs, {len(looks)} looks", flush=True)
-    words, names = open_words(online, size, library, models, language), None
+    words, names = open_words(online, size, library, variant), None
     if words and online:
         try:
             names = Names()
@@ -2213,8 +2211,7 @@ def main():
                    help="render size of the text, as given to build.py")
     p.add_argument("--library", action="store_const", const=DATA, help="remember songs and know the indexed ones")
     p.add_argument("--online", action="store_true", help="song names and lyrics from the network")
-    p.add_argument("--small-models", action="store_true", help="words with the small models on the CPU")
-    p.add_argument("--language", default=vocals.LANGUAGE, help="language of the singing, for example en")
+    p.add_argument("--words", default="default", choices=vocals.VARIANTS, help="how a word is proven")
     p.add_argument("--midi-map", type=Path, metavar="FILE", help="the map that `learn` made")
     p.add_argument("--dry-run", action="store_true", help="say what was found and stop")
     p = sub.add_parser("index")
@@ -2230,7 +2227,7 @@ def main():
     p.add_argument("--stems", metavar="DIR")
     a = ap.parse_args()
     if a.command == "run":
-        run(a.seconds, a.online, a.size, a.library, a.small_models, a.language, a.midi_map, a.dry_run)
+        run(a.seconds, a.online, a.size, a.library, a.words, a.midi_map, a.dry_run)
     elif a.command == "index":
         index_folder(a.dir, online=a.online, jobs=a.jobs)
     elif a.command == "learn":

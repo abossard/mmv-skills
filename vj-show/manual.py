@@ -80,13 +80,14 @@ NOW = (                 # (what, how you know it, an example line of the directo
      "  45.0s  124.0 BPM beat    93.0 groove    level -18.2 dB  song -  cpu  9.1%  Magic fps 60.0"),
     ("Song name", "Only with `--online`: `name: artist - title`, after a search.", "name: artist - title"),
 )
-NEED = "You need: a Mac, Magic and Homebrew. `%s` installs the rest." % SHOW
+NEED = ("You need: an Apple Silicon Mac, Magic and Homebrew. One command starts the show: `%s`. It installs the rest. "
+        "It needs no option and nothing from an earlier run." % SHOW)
 OPTIONS = (             # (option of the show command, what it adds). Without options nothing is kept and nothing is sent
+    ("--words fast", "Words come sooner, about 2 s after the voice and not 5 s. Fewer words show."),
+    ("--words light", "Words from one speech engine: little load for the Mac. Fewer words show."),
     ("--library", "Keeps the songs that it hears, and knows the songs of `%s %s index <music folder>`: position, drops, "
      "stored words, emotion." % (PY, DIRECTOR)),
     ("--online", "Song names (Shazam) and lyrics from the network. It sends sound and heard lines."),
-    ("--small-models", "Words from the small models on the CPU, for a Mac that the large model loads too much."),
-    ("--language en", "The language of the singing. Without it, it is detected."),
     ("--midi-map vj-show/data/midimix.json", "The MIDI map that `%s %s learn` made." % (PY, DIRECTOR)),
     ("--size 1280x720", "Render size. Default: 1920x1080."),
     ("--dry-run", "Installs, checks and builds, then says what it found. Magic is not opened."),
@@ -111,9 +112,8 @@ BUTTONS = {             # key: (name, what it does, the light is on when)
     "arm": ("ARM CUT", "The next drop is a hard cut. No other automatic change starts before it. Push again to "
             "cancel. It waits while HOLD or SAFE is on.", "a cut is armed"),
     "hide": ("HIDE WORD", "For a wrong word. Removes the words and does not show them again.", ""),
-    "more": ("MORE WORDS", "The show accepts words that the transcriber is less sure of. A second proof is always "
-             "necessary.", ""),
-    "fewer": ("FEWER WORDS", "The show accepts only words that the transcriber is surer of.", ""),
+    "more": ("MORE WORDS", "Shorter pauses between the words. The proof of a word does not change.", ""),
+    "fewer": ("FEWER WORDS", "Longer pauses between the words.", ""),
     "mark": ("MARK DROP", "Push on a drop. The picture changes now (a hard cut after ARM CUT or in a known song). The "
              "show keeps the mark for the song. No change while a change runs, in HOLD or SAFE, or in MANUAL without "
              "ARM CUT.", ""),
@@ -263,15 +263,17 @@ def manual():
     parts = [
         "# Show manual",
         "<!-- vj-show/manual.py writes this file. Change manual.py, not this file. -->",
-        "**Magic** draws the picture. The **director** listens to the music and decides what Magic shows. "
-        "The **%s** is your controller, if you have one." % d.CONTROLLER,
-        "All of it in pictures, with a cue card to print: [docs/vj-show/index.html](../docs/vj-show/index.html).",
         "## Start",
+        "```sh\n%s\n```" % SHOW,
         "%s Type each command in a terminal, in the mmv-skills folder." % NEED,
         "\n".join("%d. **%s.** %s" % (i + 1, *step) for i, step in enumerate(start_steps())),
         END,
-        "## Options",
+        "## Alternatives",
+        "Use an option only if you want the other behaviour.",
         table(["`%s` and" % SHOW, "Adds"], [["`%s`" % name, what] for name, what in OPTIONS]),
+        "**Magic** draws the picture. The **director** listens to the music and decides what Magic shows. "
+        "The **%s** is your controller, if you have one." % d.CONTROLLER,
+        "All of it in pictures, with a cue card to print: [docs/vj-show/index.html](../docs/vj-show/index.html).",
         "## What plays now",
         bullets(*("**%s:** %s" % (what, how) for what, how, _ in NOW)),
         "```\n%s\n```" % "\n".join(line for _, _, line in NOW if line),
@@ -443,8 +445,11 @@ def start_html():
     cards = ['<li class="card"><b class="big">%d</b><h3>%s</h3><p>%s</p></li>' % (i + 1, title, rich(text))
              for i, (title, text) in enumerate(start_steps())]
     return section(
-        "start", "Start", "<p><b>%s</b></p>" % NEED, "<p>Type each command in a terminal, in the mmv-skills folder.</p>",
+        "start", "Start", "<pre>%s</pre>" % SHOW, "<p><b>%s</b></p>" % rich(NEED),
+        "<p>Type each command in a terminal, in the mmv-skills folder.</p>",
         '<ol class="steps">%s</ol>' % "".join(cards), "<p><b>%s</b></p>" % END,
+        "<h3>Alternatives</h3>", "<p>Use an option only if you want the other behaviour.</p>",
+        "<ul><li>%s</li></ul>" % "</li><li>".join(rich("`%s %s`: %s" % (SHOW, name, what)) for name, what in OPTIONS),
         div("restart", "<h3>Restart the audio output</h3>", clicks(),
             "<p>The open command of step %d does this. Do it after each time that you open the show by hand.</p>"
             % open_step()))
@@ -545,17 +550,16 @@ def memory_html():
         "<p>%s</p>" % rich("Without an option, the show knows only the sound that plays. It needs no preparation, keeps "
                            "no song and sends nothing."),
         "<ul><li>%s</li></ul>" % "</li><li>".join(map(rich, (
-            "A word shows only with proof: two transcribers heard it, or lyrics confirm it. No proof, no words. Words "
-            "come some seconds after you hear them.",
+            "A word shows only with proof: speech engines of different families heard the same word at the same "
+            "place (with `--words light`, one engine that is very sure), or lyrics confirm it. No proof, no words.",
+            "Words come some seconds after you hear them. Only English words show.",
             "A quiet voice gives dimmer words."))),
-        "<h3>Options</h3>",
-        "<ul><li>%s</li></ul>" % "</li><li>".join(rich("`%s %s`: %s" % (SHOW, name, what)) for name, what in OPTIONS),
         "<h3>The library</h3>",
         flow(("Music folder", "before the show"), ("Index", "beats, drops, words"), ("Known song", "cuts on each drop")),
         "<p>%s</p>" % rich("`%s %s index <music folder>`, then `%s --library`." % (PY, DIRECTOR, SHOW)),
         "<ul><li>%s</li></ul>" % "</li><li>".join(map(rich, (
-            "You can stop the index. Run it again to continue. It makes the words of each song with the large models: "
-            "this takes longest. Add `--online` to fetch lyrics.",
+            "You can stop the index. Run it again to continue. It makes the words of each song with the speech "
+            "engines: this takes longest. Add `--online` to fetch lyrics.",
             "It reads mp3, m4a, wav, flac and other audio files.",
             "A song position alone never shows a live word. Stored words show while a voice is heard."))))
 
@@ -631,7 +635,7 @@ def gallery_html(looks):
 def page():
     """The text of docs/vj-show/index.html."""
     looks = d.load_looks()
-    menu = (("emergency", "Emergency"), ("start", "Start"), ("now", "Now playing"), ("controls", d.CONTROLLER),
+    menu = (("start", "Start"), ("emergency", "Emergency"), ("now", "Now playing"), ("controls", d.CONTROLLER),
             ("chapters", "Chapters"), ("emotions", "Emotions"), ("auto", "Automatic"), ("check", "Checklist"), ("trouble", "Problems"),
             ("cue", "Cue card"), ("looks", "Looks"))
     return "\n".join([
@@ -645,7 +649,7 @@ def page():
         "<header><h1>VJ show</h1>",
         "<p>Music &#8594; director &#8594; Magic. You control it with the <b>%s</b>.</p></header><main>"
         % d.CONTROLLER,
-        emergency_html(looks), start_html(), now_html(), controller_html(looks), chapters_html(), emotions_html(), auto_html(),
+        start_html(), emergency_html(looks), now_html(), controller_html(looks), chapters_html(), emotions_html(), auto_html(),
         memory_html(), check_html(looks), cue_html(looks), gallery_html(looks),
         "</main></body></html>",
     ]) + "\n"

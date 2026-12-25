@@ -309,7 +309,7 @@ def test_two_files_of_one_song(tmp_path, edit, entries):
 
 
 def test_prepared_lines_replace_only_their_lyric_line():
-    ready = [v.Phrase((v.Word(10.4, 11, "prepared", 1),))]
+    ready = [v.Phrase((v.Word(10.4, 11, "prepared"),))]
     cue = {"lyrics": [(10.0, "same time"), (60.0, "outside of it")]}
     assert d.stored_lines(cue, ready) == [(10.4, ["prepared"]), (60.0, ["outside", "of", "it"])]
 
@@ -465,10 +465,9 @@ class Stub:
         return 1.0, 2
 
 
-def phrase(text, at=10.0, confidence=0.9):
-    """Both transcribers heard the same, surely."""
-    words = tuple(v.Word(at + 0.3 * i, at + 0.2 + 0.3 * i, w, confidence) for i, w in enumerate(text.split()))
-    return v.Phrase(words, second=words, clarity=0.9)
+def phrase(text, at=10.0):
+    """Proven words."""
+    return v.Phrase(tuple(v.Word(at + 0.3 * i, at + 0.2 + 0.3 * i, w) for i, w in enumerate(text.split())))
 
 
 @pytest.mark.parametrize("sung, database, offset, now, shown", [
@@ -477,7 +476,7 @@ def phrase(text, at=10.0, confidence=0.9):
     ("la", "", 40.0, 14.0, []),                                         # the position alone shows nothing
     (None, "", 40.0, 14.0, []),
     ("one alarm tonight", "", 40.0, 14.0, []),          # the stored line here says something else
-    ("one alarm tonight", "", 200.0, 14.0, ["alarm"]),  # no stored line here: the two transcribers prove it
+    ("one alarm tonight", "", 200.0, 14.0, ["alarm"]),  # no stored line here: the engines prove it
     ("you want me to stay here", "", 40.0, 40.0, []),   # too late
     ("one alarm tonight", "two alarms", None, 14.0, ["alarm"]),     # position not sure: only what was heard
 ])
@@ -509,7 +508,7 @@ def test_hide_word_bans_the_word_on_screen():
 def test_a_bad_phrase_does_not_blank_the_text():
     stub = Stub(phrase("good morning sunshine"))
     words = d.Words(stub, v.Curator(log_file=None), stub)
-    words.curator.rules["proof"]["min_confidence"] = "0.6"      # a wrong value in words.json
+    words.curator.rules["roles"]["hero"]["min_gap"] = "10"      # a wrong value in words.json
     assert words.tick(v.ShowState(), 1.0, 120, 0.0, DT) == (1.0, 2) and stub.said == []
 
 
@@ -577,16 +576,16 @@ def test_the_director_runs_on(tmp_path, monkeypatch, broken_words, device_at_sta
     assert {value for address, value in sent if address == "/vj/words"} == {0.0 if broken_words else 1.0}
 
 
-@pytest.mark.parametrize("small, models", [(False, (v.ACTIVE, v.VERIFY)), (True, v.SMALL)])
-def test_the_words_of_a_default_run_stay_local(monkeypatch, small, models):
+@pytest.mark.parametrize("variant", ["default", "fast"])
+def test_the_words_of_a_default_run_stay_local(monkeypatch, variant):
     made = []
     monkeypatch.setattr(v, "Vocals", lambda *args, **kwargs: made.append((args, kwargs)) or Stub())
     monkeypatch.setitem(sys.modules, "words", types.SimpleNamespace(Screen=lambda size: Stub()))
     monkeypatch.setitem(sys.modules, "sounddevice", types.SimpleNamespace(query_devices=lambda: []))
-    d.run(dry_run=True, small_models=small)
+    d.run(dry_run=True, variant=variant)
     assert not made                                      # a dry run opens nothing
-    d.open_words(False, (320, 180), None, models, v.LANGUAGE)
-    assert made == [(models, {"language": "auto", "online": False, "library": None})]
+    d.open_words(False, (320, 180), None, variant)
+    assert made == [((variant,), {"online": False, "library": None})]
 
 
 def test_the_midi_mix_can_be_plugged_in_again(monkeypatch):

@@ -19,13 +19,28 @@ screen.close()
 - A new text never replaces a visible one. The old text leaves first.
 - Without a text the look passes through unchanged, at each level.
 
+## How a word is proven
+`vocals.py` runs speech engines of different families on the last 10 s of the sound, every few seconds. The same word at the same place is one event. A word shows only when enough engines heard it. The code is `VARIANTS` in `vocals.py`, the models are in `engines.py`.
+
+| `--words` | Engines | A word needs | Use it when |
+|---|---|---|---|
+| `default` | Apple SpeechTranscriber, Parakeet v2, Whisper large-v3-turbo, lyrics CTC | 3 of the 4 | always, if nothing else is wanted |
+| `fast` | Apple, Parakeet, lyrics CTC, every 1 s | all 3, two words in a row, within 1 s | the words must stay with the voice |
+| `light` | Apple | confidence 0.9 | the Mac has too much load |
+| (by itself, without the Apple engine) | Parakeet, Whisper, lyrics CTC | 2 of the 3, in 2 windows, three words in a row | before macOS 26, or no Swift compiler |
+
+- A word of one model alone, also with a high confidence, is no proof. Whisper writes text on instrumental music.
+- The pipelines hear the mix. A vocal separator did not make the recognisers better (`live-lyrics-architecture.md`).
+- All engines are English. They need an Apple Silicon Mac. `setup.sh install` fetches the models (6 GB). The default needs about 10 GB of memory.
+- `index` uses the same engines on the whole song. With timed lyrics of the song, two engines are enough to hear a lyric line.
+
 ## Failures and late words
-- The transcribers detect the language. `--language en` fixes it.
+- Only English words show: each engine is made or set for English.
 - An error in the words never stops the director. The director prints it, and the words that failed do not show.
 - A broken or missing `words.json` keeps the last good rules.
 - The online lookup runs beside the transcription. A phrase does not wait for it.
 - A phrase older than `proof.max_age_seconds` of `words.json` does not show.
-- HIDE WORD bans the words that are on the screen.
+- HIDE WORD bans the words that are on the screen. MORE WORDS and FEWER WORDS change the pauses between words, not the proof (`pace_step`).
 
 ## Modes
 | WordMode | Name | Picture |
