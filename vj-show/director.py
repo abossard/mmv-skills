@@ -1,9 +1,16 @@
 #!/usr/bin/env python3
-"""Director of the VJ show: listens to BlackHole, follows beats, song parts and known songs, reads the
-MIDI Mix and sends the show decisions to Magic as OSC (see DESIGN.md). emotion.py says which emotion the show has.
+"""Director of the VJ show: listens to the loopback input, follows beats and song parts, reads the MIDI Mix and
+sends the show decisions to Magic as OSC (see DESIGN.md). emotion.py says which emotion the show has. By default it
+needs no setting, reads nothing that an earlier run wrote and sends nothing over the network. `vj-show/show` installs,
+builds and starts all of it.
 
-    director.py run [--seconds N] [--no-network] [--size WxH]    live
-    director.py index DIR [--no-network] [--jobs N] prepare a music folder before the show (resumable)
+    director.py run [--size WxH] [--seconds N] [--dry-run]                  live
+        --library        remember songs, and know the indexed ones: position, drops, stored words, emotion
+        --online         song names (Shazam) and lyrics from the network
+        --small-models   words with the small models on the CPU
+        --language CODE  the language of the singing; default: detected
+        --midi-map FILE  the MIDI map that `learn` made, instead of the factory map
+    director.py index DIR [--online] [--jobs N]     add a music folder to the library, with its words (resumable)
     director.py learn                               teach the MIDI Mix map
     director.py analyze FILE                        make the cue file of a song from an audio file
     director.py replay FILE                         print the decisions for an audio file
@@ -41,20 +48,22 @@ import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 from scipy.io import wavfile
 from scipy.ndimage import maximum_filter, median_filter
-from scipy.signal import firwin, lfilter
+from scipy.signal import firwin, lfilter, resample_poly
 
+import build
 import emotion
 import vocals
 
 HERE = Path(__file__).resolve().parent
-DATA, OUT, LOOKS = HERE / "data", HERE / "out", HERE / "looks.json"
+DATA, LOOKS = HERE / "data", HERE / "looks.json"
 PALETTE_FILE, EMOTIONS_FILE = HERE / "palettes.json", HERE / "emotions.json"
 DEVICE, CONTROLLER = "BlackHole 2ch", "MIDI Mix"
+LOOPBACKS = (DEVICE, "BlackHole", "Loopback", "Soundflower", "VB-Cable")     # DEVICE first: Magic hears it
 REOPEN_S = 3                # s without audio before the input is opened again
-RESUME_S = 600              # a saved show this fresh is a restart during the show
 AUDIO = (".mp3", ".m4a", ".aac", ".aif", ".aiff", ".wav", ".flac", ".ogg", ".opus")
 STEMS = ("kick", "hihat", "bass", "vocal")
 LYRICS_SUNG = 0.8           # share of lyric lines that must start where the vocal stem has a voice
+SAME_LINE = 2.0             # s between the starts of a prepared line and of the lyric line that it replaces
 OSC_OUT, OSC_IN = ("127.0.0.1", 8000), ("127.0.0.1", 8001)
 
 # ---- storyboard ------------------------------------------------------------------------------------------------
@@ -488,6 +497,9 @@ NEAR = 4                    # frames by which two matches of one place may diffe
 PIECE_S = 4                 # s of audio in one piece of position evidence; a new piece every 2 s
 PIECES, GONE, LEAD = 30, 3, 3       # pieces kept; misses that end a position; lead that makes a position sure
 PLACE_SHARE, PLACE_VOTES = 0.55, 8  # a piece fits every place with this share of its best votes, and this many
+UNSURE = 3                  # failed lookups in a row after which the position in the locked song is not sure
+# Speeds of a DJ pitch fader, the likely ones first. A match needs the speed within about 0.5 %.
+SPEEDS = tuple(1 + sign * d for d in (.01, .02, .015, .005, .03, .025, .04, .035) for sign in (1, -1))
 
 
 def fingerprint(x):
@@ -561,14 +573,28 @@ def matches(index, hashes, times):
     return songs, keys >> 32, (keys & 0xffffffff) - (1 << 30), votes
 
 
-def locate(index, hashes, times):
+def at_speed(x, speed):
+    """Audio that was played at `speed`, as it sounds at speed 1."""
+    return x if speed == 1 else resample_poly(x, round(speed * 1000), 1000)
+
+
+def same_audio(library, song):
+    """The entries that do not count against `song`: itself, other edits of its audio and, when it is indexed,
+    what was learned live."""
+    cue = library.get(song, {}).get("cue", {})
+    learned = [k for k, e in library.items() if not e["cue"].get("files")] if cue.get("files") else []
+    return {song, *cue.get("twins", ()), *learned}
+
+
+def locate(index, hashes, times, library=None):
     """(song, seconds into the song where the query starts, votes) or None. In a song with repeated parts the
     seconds are one of several places; `agreed` tells which."""
     songs, number, frame, votes = matches(index, hashes, times)
     if not len(votes):
         return None
     best = int(np.argmax(votes))
-    rival = votes[number != number[best]].max(initial=0)
+    ours = same_audio(library or {}, songs[number[best]])
+    rival = votes[np.array([k not in ours for k in songs], bool)[number]].max(initial=0)
     if votes[best] < max(15, MATCH_SHARE * len(hashes)) or votes[best] < 2 * rival:
         return None
     return songs[number[best]], int(frame[best]) * FP_HOP / SR, int(votes[best])
@@ -609,15 +635,22 @@ def add_piece(pieces, piece):
     return pieces
 
 
+def richness(cue):
+    """Sorts the entry to keep of two first: indexed, with lyrics, with tags, with stems, the longer one."""
+    return (not cue.get("files"), not cue.get("lyrics"), not (cue.get("artist") and cue.get("title")),
+            cue.get("vocals") is None, -cue["seconds"])
+
+
 def duplicates(library, prints):
-    """{song to drop: (song it repeats, seconds to add to get from the dropped to the kept position)}.
-    Two entries of one recording (clean and dirty edit, another encoding, a song learned live before it was
-    indexed) would block each other in locate. Three 20 s windows of a song must be found in the other one."""
-    index, drop = build_index(prints), {}
-    order = sorted(library, key=lambda k: (not library[k]["cue"].get("files"), library[k]["cue"].get("vocals") is None,
-                                           min(map(len, library[k]["cue"].get("files", {})), default=0), k))
-    for me in order:
-        if me in drop or not library[me]["cue"].get("files"):
+    """({song to drop: (song it repeats, seconds to add to get from the dropped to the kept position)},
+    {indexed song: indexed songs that share its audio}).
+    Two entries of one recording (another encoding, a longer end, a song learned live before it was indexed) become
+    one: three 20 s windows of a song are found in the other one at one position. Two edits of a song stay two
+    entries, but do not count against each other in locate."""
+    index, drop, twins = build_index(prints), {}, {}
+    for me in sorted(library, key=lambda k: (richness(library[k]["cue"]), k)):
+        mine = library[me]["cue"]
+        if me in drop or not mine.get("files"):
             continue
         h, t = prints[me]
         others, length = {}, 20 * SR // FP_HOP              # {song: [shift in each window that has it]}
@@ -629,16 +662,23 @@ def duplicates(library, prints):
             strong, seen = np.flatnonzero(votes >= max(15, 0.4 * own)), {}
             for i in strong[np.argsort(-votes[strong])]:
                 other, shift = songs[number[i]], (int(frame[i]) - start) * FP_HOP / SR
-                if other != me and (abs(shift) < 0.2 or not library[other]["cue"].get("files")):
-                    seen.setdefault(other, shift)           # an indexed song only counts at the same position
+                if other != me:
+                    seen.setdefault(other, shift)
             for other, shift in seen.items():
                 others.setdefault(other, []).append(shift)
         for other, shifts in others.items():
-            cue = library[other]["cue"]
-            if (other not in drop and len(shifts) == 3 and np.ptp(shifts) < 0.2 and
-                    (not cue.get("files") or abs(cue["seconds"] - library[me]["cue"]["seconds"]) < 1)):
-                drop[other] = (me, -float(np.median(shifts)))
-    return drop
+            cue, shift = library[other]["cue"], float(np.median(shifts))
+            if len(shifts) >= 2 and cue.get("files"):
+                twins.setdefault(me, set()).add(other)
+                twins.setdefault(other, set()).add(me)
+            one = len(shifts) == 3 and np.ptp(shifts) < 0.2 and (not cue.get("files") or abs(shift) < 0.2)
+            if not one or other in drop or me in drop:
+                continue
+            longer = cue.get("files") and cue["seconds"] > mine["seconds"]
+            keep, gone, add = (other, me, shift) if longer else (me, other, -shift)
+            if gone not in {k for k, _ in drop.values()}:
+                drop[gone] = (keep, add)
+    return drop, twins
 
 
 # ---- listener: audio -> observations ---------------------------------------------------------------------------
@@ -669,12 +709,19 @@ class Listener:
         self.votes, self.bar, self.finished = np.zeros(4), [], []
         self.song, self.offset, self.seen, self.fails, self.part = None, 0.0, None, 0, "silence"
         self.pieces, self.sure = (), False      # position evidence in the locked song
+        self.speed, self.pitch, self.tried = 1.0, 1.0, 0    # playback speed; the resampling that matches
+        self.fixes = deque(maxlen=15)           # (stream second, song second) of the last matches of the song
         self.last_bar, self.followed = None, None       # followed = (song, cue beat) of the row before
         self.scored = (None, None)              # (song, its emotion scores)
         self._reset(np.zeros(0))
 
     def _reset(self, audio):
         self.audio, self.length, self.marks = [audio], len(audio), []
+
+    @property
+    def position(self):
+        """Seconds into the locked song now."""
+        return self.length / SR * self.speed + self.offset
 
     @property
     def placed(self):
@@ -701,6 +748,8 @@ class Listener:
         self._reset(audio[keep:])
         self.song, self.seen, self.fails = None, None, 0
         self.pieces, self.sure = (), False
+        self.speed, self.pitch = 1.0, 1.0
+        self.fixes.clear()
 
     def adopt(self, key, entry, replaced=None):
         """A learned song joins the library, also while the entry that it replaces plays."""
@@ -712,7 +761,7 @@ class Listener:
 
     def _cue_now(self):
         cue = self.library[self.placed]["cue"]
-        return cue, cue_beat(cue, self.length / SR + self.offset)
+        return cue, cue_beat(cue, self.position)
 
     def mark(self):
         """A drop by ear, at the current beat. Returns the song id whose cue changed."""
@@ -737,59 +786,101 @@ class Listener:
         self.tracker.octave *= factor
         self.clock.bpm *= factor
 
+    def _lookup(self, window):
+        """(match or None, the window at the speed that matched). The speed of the last match is tried first;
+        while the position is not sure, also speed 1 and two other speeds, others each time. One lookup costs about
+        20 ms in a library of 750 songs."""
+        speeds = [self.pitch]
+        if not self.sure:
+            more = (1.0, *(SPEEDS[(self.tried + i) % len(SPEEDS)] for i in range(2)))
+            speeds += [s for s in more if s != self.pitch]
+            self.tried += 2
+        for speed in speeds:
+            heard = at_speed(window, speed)
+            if found := locate(self.index, *fingerprint(heard), self.library):
+                self.pitch = speed
+                return found, heard
+        return None, window
+
     def _recognise(self):
+        if not self.index:
+            return None
         window = self.tail(15)
         if len(window) < 8 * SR or np.sqrt((window[-2 * SR:] ** 2).mean()) < SILENCE:
             return None
-        start = (self.length - len(window)) / SR
-        found = locate(self.index, *fingerprint(window))
+        found, heard = self._lookup(window)
         if not found:
             if self.song:
                 cue = self.library[self.song]["cue"]
-                over = self.length / SR + self.offset - cue["seconds"]     # seconds past the recorded song
+                over = self.position - cue["seconds"]           # seconds past the recorded song
                 if over > 0 and cue.get("partial"):
                     self.song, self.seen, self.sure = None, None, False    # keep recording: save the longer one
                     return None
                 if over > 0 and self.fails >= 3:        # the song is over: the next one starts here
-                    self.end_song(self.length - int(over * SR))
+                    self.end_song(self.length - int(over / self.speed * SR))
                     return "song"
             self.fails += 1
+            if self.fails >= UNSURE:                    # its cue and words must not run over another song
+                self.sure = False
             if self.song and self.fails >= 10:          # 20 s without the known song: something else plays
                 self.end_song(self.length - 20 * SR)
                 return "song"
             return None
         song, at, _ = found
-        offset = at - start
+        new = song != self.song
+        speed = self.pitch if new else self.speed
+        middle = (self.length - len(window) / 2) / SR           # of the window, in the stream and in the song
+        there = at + len(heard) / 2 / SR
+        offset = there - middle * speed
         # a new song needs the same place twice; the position in the locked one comes from its pieces
-        confirmed = self.seen and self.seen[0] == song and (song == self.song or abs(self.seen[1] - offset) < 0.2)
+        confirmed = self.seen and self.seen[0] == song and (not new or abs(self.seen[1] - offset) < 0.2)
         self.seen, self.fails = (song, offset), 0
         if not confirmed:
             return None
-        new = song != self.song
-        pieces = self._pieces(song, window)
+        drifted = None if new else self._drifted(middle, there)
+        if drifted:
+            speed, offset = drifted, there - middle * drifted
+        first = round(middle * speed * SR - len(heard) / 2)
+        pieces = self._pieces(song, heard, first, new or drifted)
         if not (position := agreed(pieces)):
+            self.pieces, self.sure = pieces, False
             return None
         offset, sure = position[0] * FP_HOP / SR, position[1]
         if new:
-            started = int((-offset) * SR) if offset < 0 else 0      # where this song began in the recording
+            started = int(-offset / speed * SR) if offset < 0 else 0      # where this song began in the recording
             cut = started if started > 10 * SR else 0
+            pitch = self.pitch
             self.end_song(cut)
-            offset += cut / SR
-            pieces = tuple({f + round(cut / FP_HOP): v for f, v in p.items()} for p in pieces)
-            self.song, self.seen = song, (song, offset)
-        if new or abs(offset - self.offset) >= 0.2:
+            offset += cut / SR * speed
+            pieces = tuple({f + round(cut * speed / FP_HOP): v for f, v in p.items()} for p in pieces)
+            self.song, self.seen, self.pitch = song, (song, offset), pitch
+        if new or speed != self.speed or abs(offset - self.offset) >= 0.2:
             self.offset = offset
-        self.pieces, self.sure = pieces, sure
+        self.speed, self.pieces, self.sure = speed, pieces, sure
         return "song" if new else None
 
-    def _pieces(self, song, window):
-        """The position evidence with what the window adds: all its pieces for a new song, else the newest."""
+    def _drifted(self, middle, there):
+        """The playback speed, when the successive matches move on at another one (a tempo change that keeps the
+        pitch, or the rest of the pitch search step)."""
+        self.fixes.append((middle, there))
+        slopes = [(y - x) / (b - a) for i, (a, x) in enumerate(self.fixes) for b, y in list(self.fixes)[i + 1:]
+                  if b - a >= 10]
+        if len(slopes) < 5:
+            return None
+        speed = float(np.median(slopes))
+        return speed if 0.95 <= speed <= 1.05 and abs(speed - self.speed) > 0.005 else None
+
+    def _pieces(self, song, heard, first, afresh):
+        """The position evidence with what the heard window adds: its newest piece, or `afresh` (another song or
+        speed) all its pieces. A newest piece that fits nowhere counts against the position.
+        first = the sample at which the window starts, counted at the speed of the song."""
         size = PIECE_S * SR
-        pieces, backs = ((), range(0, len(window) - size + 1, 2 * SR)) if song != self.song else (self.pieces, (0,))
+        pieces, backs = ((), range(0, len(heard) - size + 1, 2 * SR)) if afresh else (self.pieces, (0,))
         for back in reversed(backs):
-            end = len(window) - back
-            if found := places(self.index, song, window[end - size:end]):
-                start = round((self.length - back - size) / FP_HOP)
+            end = len(heard) - back
+            found = places(self.index, song, heard[end - size:end])
+            if found or not afresh:
+                start = round((first + end - size) / FP_HOP)
                 pieces = add_piece(pieces, {f - start: v for f, v in found.items()})
         return pieces
 
@@ -812,9 +903,8 @@ class Listener:
                 self.end_song(self.length - int(1.5 * SR))
                 event, cue = "silence", None
             if cue:
-                pos = self.length / SR + self.offset
-                beat = cue_beat(cue, pos)
-                self.clock.bpm = cue["bpm"] * self.tracker.octave
+                beat = cue_beat(cue, self.position)
+                self.clock.bpm = cue["bpm"] * self.speed * self.tracker.octave
                 self.clock.aim_bar(beat * self.tracker.octave)
                 self.tracker.push(row, hold=True)
                 part = "silence" if self.parts.part == "silence" else cue_part(cue, beat)
@@ -988,7 +1078,9 @@ def candidates(looks, chapter, part):
 
 
 def safe_look(looks):
-    return min(looks, key=lambda n: (looks[n]["family"] != "void", looks[n].get("cost", 0), n))
+    """A calm, cheap look; one of our own shaders, so that it is the same on every machine."""
+    borrowed = lambda n: str(looks[n].get("generator", "")).startswith(build.ROOT_KEY)
+    return min(looks, key=lambda n: (looks[n]["family"] != "void", borrowed(n), looks[n].get("cost", 0), n))
 
 
 def pick(show, looks, part, seed, event=None, beat=0.0, feelings=FEELINGS):
@@ -1064,6 +1156,7 @@ def step(show, heard, presses, looks, dt=1 / FPS, palettes=None, knobs=DEFAULTS,
     beat, event, asked = heard.beat, heard.event, None
     colour = lambda s: wanted_colours(s, palettes, knobs, feelings)
     if not show.started:
+        show = replace(show, decks=(min(looks),) * 2)
         first, variant = pick(show, looks, heard.part, 0, feelings=feelings)
         other = pick(replace(show, decks=(first, first)), looks, heard.part, 1, feelings=feelings)[0]
         show = replace(show, started=True, decks=(first, other), variants=(variant, variant), since=beat,
@@ -1171,13 +1264,6 @@ def outputs(show, heard, faders):
             "black": show.black_level, "words": faders["words"]}
 
 
-def saved_state(show, beat):
-    """What Magic shows now. A restarted director starts from it, so that a restart is no cut."""
-    return {"chapter": show.chapter, "palette_i": show.palette_i, "palette": show.palette, "decks": show.decks,
-            "second": show.second, "ground": show.ground, "choice": show.choice, "variants": show.variants,
-            "on_b": bool(xfade(show, beat) >= 0.5)}
-
-
 def leds(show, beat):
     """{note: on}."""
     on = {"hold": show.hold, "black": show.black, "safe": show.safe, "manual": show.manual, "arm": show.armed,
@@ -1206,6 +1292,11 @@ def load_looks(path=LOOKS):
             return dict(enumerate(entries))
     families = sorted({f for c in CHAPTERS for f in c.families})
     return {i: {"family": f} for i, f in enumerate(families)}
+
+
+def here(looks):
+    """Without the looks that the build replaces on this machine: their shader is not on it."""
+    return {n: look for n, look in looks.items() if "generator" not in look or not build.absent(look)}
 
 
 def load_store(folder):
@@ -1240,20 +1331,6 @@ def write_json(path, data):
     path.with_suffix(".tmp").replace(path)
 
 
-def resume(path, looks):
-    """The show of a director that stopped not long ago, else a new one."""
-    try:
-        if time.time() - path.stat().st_mtime > RESUME_S:
-            return Show()
-        saved = json.loads(path.read_text())
-        show = Show(started=True, **{k: tuple(v) if isinstance(v, list) else v for k, v in saved.items()})
-        if show.choice:
-            show = replace(show, feeling=emotion.State(show.choice, 1.0))
-        return show if set(show.decks) <= set(looks) else Show()
-    except (OSError, ValueError, TypeError, AttributeError):
-        return Show()
-
-
 def save_song(folder, key, cue, h, t):
     folder.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(folder / f"{key}.npz", h=h, t=t)
@@ -1261,8 +1338,8 @@ def save_song(folder, key, cue, h, t):
 
 
 def forget_song(folder, key):
-    for suffix in (".npz", ".json"):
-        (folder / (key + suffix)).unlink(missing_ok=True)
+    for path in (folder / f"{key}.npz", folder / f"{key}.json", vocals.song_file(folder, key)):
+        path.unlink(missing_ok=True)
 
 
 def song_id(hashes):
@@ -1284,7 +1361,10 @@ def remember(library, audio, marks=(), partial=False, name=None, folder=DATA):
     """Learn a recording unless the library already has at least as much of the song. A shorter entry is
     replaced and its marks move over; an indexed song stays. Returns (id, entry, replaced id) or None."""
     start = max(0.0, len(audio) / SR - 30)
-    found = locate(index_of(library), *fingerprint(audio[int(start * SR):]))
+    index, tail = index_of(library), audio[int(start * SR):]
+    found = locate(index, *fingerprint(tail), library)
+    if not found and any(locate(index, *fingerprint(at_speed(tail, s)), library) for s in SPEEDS):
+        return None                                             # a known song at another speed
     old = library[found[0]]["cue"] if found else None
     if old:
         if old.get("files") or old["seconds"] >= 0.9 * len(audio) / SR:
@@ -1329,11 +1409,10 @@ def audio_files(folder):
 
 
 def find_stems(path):
-    """The stems file of a song, also when a sync tool renamed the song or the stems to a conflict copy."""
-    for name in (path.name, re.sub(r"-DESKTOP-\w+(?=\.\w+$)", "", path.name)):
-        exact = path.with_name(name + ".vdjstems")
-        if exact.is_file():
-            return exact
+    """The stems file of a song, also when a sync tool gave the stems a conflict copy name."""
+    exact = path.with_name(path.name + ".vdjstems")
+    if exact.is_file():
+        return exact
     same = (p for p in path.parent.iterdir() if p.name.startswith(path.name) and ".vdjstems" in p.name
             and not p.name.endswith(".tmp"))
     return next(iter(sorted(same)), None)
@@ -1383,19 +1462,40 @@ def add_lyrics(folder, key, cue, network):
     return True
 
 
+def merge(folder, key, keeper, old, cue, shift):
+    """What the entry to drop knows and the kept one does not: field by field, so that a copy without tags
+    removes nothing. shift = seconds from a position in the old song to one in the kept song."""
+    marks = {round(cue_beat(cue, old["first"] + b * 60 / old["bpm"] + shift) / 4) * 4 for b in old["marks"]}
+    cue["marks"] = sorted(marks | set(cue["marks"]))
+    cue.setdefault("files", {}).update(old.get("files", {}))
+    if old.get("lyrics") and not cue.get("lyrics"):
+        cue["lyrics"] = [(at + shift, text) for at, text in old["lyrics"]]
+    for field in ("artist", "title"):
+        cue[field] = cue.get(field) or old.get(field)
+    stored, kept = vocals.song_file(folder, key), vocals.song_file(folder, keeper)
+    if stored.exists() and not kept.exists():
+        words = json.loads(stored.read_text())
+        for line in words["lines"]:
+            line["words"] = [[a + shift, b + shift, text] for a, b, text in line["words"]]
+        write_json(kept, words)
+
+
 def compact(folder):
     """Drop double entries and write the memory mapped index of all songs. Returns (songs, dropped)."""
     library = load_library(folder)
     prints = {k: v["print"] if "print" in v else load_print(folder / f"{k}.npz") for k, v in library.items()}
-    drop = duplicates(library, prints)
+    drop, twins = duplicates(library, prints)
     for key, (keeper, shift) in drop.items():
-        old, cue = library[key]["cue"], library[keeper]["cue"]
-        marks = {round(cue_beat(cue, old["first"] + b * 60 / old["bpm"] + shift) / 4) * 4 for b in old["marks"]}
-        cue["marks"] = sorted(marks | set(cue["marks"]))
-        cue.setdefault("files", {}).update(old.get("files", {}))
-        write_json(folder / f"{keeper}.json", cue)
+        merge(folder, key, keeper, library[key]["cue"], library[keeper]["cue"], shift)
+        write_json(folder / f"{keeper}.json", library[keeper]["cue"])
         forget_song(folder, key)
         del prints[key]
+    for key in prints:
+        cue = library[key]["cue"]
+        found = sorted({drop.get(t, (t,))[0] for t in twins.get(key, ())} - {key})
+        if found != cue.get("twins", []):
+            cue["twins"] = found
+            write_json(folder / f"{key}.json", cue)
     new = segment(prints)
     (folder / "index").mkdir(parents=True, exist_ok=True)
     (folder / "index" / "songs.json").unlink(missing_ok=True)      # no index while its files are replaced
@@ -1406,8 +1506,20 @@ def compact(folder):
     return len(new.songs), len(drop)
 
 
-def index_folder(root, folder=DATA, network=True, jobs=None):
-    """Fingerprint and cue of every song under root. A song is skipped while its files do not change, so an
+def words_to_prepare(library):
+    """[(id, file, stems file, lyric lines)] of the indexed songs that may have a voice."""
+    out = []
+    for key, entry in library.items():
+        cue = entry["cue"]
+        path = next((Path(p) for p in cue.get("files", ()) if Path(p).is_file()), None)
+        if path and cue.get("vocals") != []:                    # [] = the vocal stem is silent
+            lines = [(at, vocals.written(text)) for at, text in cue.get("lyrics") or () if text]
+            out.append((key, path, find_stems(path), lines))
+    return out
+
+
+def index_folder(root, folder=DATA, online=False, jobs=None):
+    """Fingerprint, cue and words of every song under root. A song is skipped while its files do not change, so an
     interrupted run goes on where it stopped."""
     library = load_library(folder)
     known = {path: (key, seen) for key, e in library.items() for path, seen in e["cue"].get("files", {}).items()}
@@ -1419,9 +1531,9 @@ def index_folder(root, folder=DATA, network=True, jobs=None):
 
     def lyrics_for(key, cue):
         nonlocal errors
-        online = network and errors < 5                             # the service is down after 5 errors in a row
-        ok = add_lyrics(folder, key, cue, online)
-        errors = (0 if ok else errors + 1) if online else errors
+        now = online and errors < 5                             # the service is down after 5 errors in a row
+        ok = add_lyrics(folder, key, cue, now)
+        errors = (0 if ok else errors + 1) if now else errors
 
     pool = ProcessPoolExecutor(jobs, initializer=os.nice, initargs=(5,))
     try:
@@ -1444,7 +1556,10 @@ def index_folder(root, folder=DATA, network=True, jobs=None):
                 files = {**before.get("files", {}), **cue["files"]}
                 if before.get("vocals") is not None and cue["vocals"] is None:
                     cue = before                            # a copy without stems must not replace a stem cue
-                cue = {**{k: v for k, v in cue.items() if k != "lyrics"}, "files": files, "marks": before["marks"]}
+                kept = {f: before[f] for f in ("artist", "title", "lyrics") if before.get(f) and not cue.get(f)}
+                cue = {**cue, **kept, "files": files, "marks": before["marks"]}
+                if cue.get("lyrics") and not lyrics_fit(cue["lyrics"], cue.get("vocals")):
+                    cue["lyrics"] = []
             cue.setdefault("marks", [])
             cues[key] = cue
             save_song(folder, key, cue, *result)
@@ -1460,6 +1575,9 @@ def index_folder(root, folder=DATA, network=True, jobs=None):
         songs, dropped = compact(folder)
         print(f"index: {songs} songs, {dropped} double entries merged, {len(failed)} files skipped, "
               f"{time.time() - started:.0f} s", flush=True)
+    if untagged := sum(not (c.get("artist") and c.get("title")) for c in cues.values()):
+        print(f"{untagged} songs have no artist and title tags: no lyrics for them", flush=True)
+    vocals.prepare(folder, words_to_prepare(load_library(folder)))
 
 
 # ---- actions: lyrics (optional, network) -----------------------------------------------------------------------
@@ -1513,9 +1631,11 @@ def lyrics_fit(lines, vocals):
 
 
 def stored_lines(cue, prepared=()):
-    """The known words of a song, [(second in the song, words)]. Prepared word times win over lyric line times."""
-    return ([(p.words[0].start, [w.text for w in p.words]) for p in prepared]
-            or [(at, vocals.written(text)) for at, text in cue.get("lyrics") or () if text])
+    """The known words of a song, [(second in the song, words)]: all lyric lines, and the prepared lines, which
+    have better times and replace the lyric line at the same time."""
+    ready = [(p.words[0].start, [w.text for w in p.words]) for p in prepared]
+    lyrics = [(at, vocals.written(text)) for at, text in cue.get("lyrics") or () if text]
+    return sorted(ready + [(at, line) for at, line in lyrics if all(abs(at - t) > SAME_LINE for t, _ in ready)])
 
 
 def heard_in(phrase, lines, offset, least):
@@ -1552,12 +1672,10 @@ class Words:
                 self.failed = repr(e)
                 print("words failed:", type(e).__name__, e, flush=True)
 
-    def new_song(self, cue=None):
-        """cue = the cue of a known song."""
+    def new_song(self, cue=None, prepared=()):
+        """cue and stored phrases of a known song."""
         self.curator.new_song()
         cue = cue or {}
-        names = [cue.get("name"), *(Path(p).stem for p in cue.get("files", ()))]
-        prepared = next((found for name in names if name and (found := vocals.prepared(name))), ())
         self.lines = stored_lines(cue, prepared)
         if cue.get("artist") and cue.get("title"):
             self.vocals.hint(cue["artist"], cue["title"])
@@ -1647,18 +1765,19 @@ class Names:
 # ---- actions: controller and OSC -------------------------------------------------------------------------------
 
 
-def midi_map(path=DATA / "midimix.json"):
-    learned = json.loads(path.read_text()) if path.exists() else {}
+def midi_map(path=None):
+    """({CC: fader or knob}, {key: button}) of the factory map, changed by the file that `learn` made."""
+    learned = json.loads(path.read_text()) if path else {}
     cc = {learned.get(k, ["control_change", v])[1]: k for k, v in {**FADERS, **KNOBS}.items()}
     keys = {tuple(learned.get(k, ["note_on", v])): k for k, v in BUTTONS.items()}
     return cc, keys
 
 
 class Controller:
-    def __init__(self):
+    def __init__(self, learned=None):
         import mido
         self.mido, self.faders, self.lit = mido, dict(DEFAULTS), {}
-        self.cc, self.keys = midi_map()
+        self.cc, self.keys = midi_map(learned)
         self.note = {name: key[1] for key, name in self.keys.items() if key[0] == "note_on"}
         self.inp = self.out = None
         self.connect()
@@ -1667,11 +1786,13 @@ class Controller:
         """Open the ports while the MIDI Mix is there, also after it was plugged in again."""
         self.checked = time.monotonic()
         try:
-            there = CONTROLLER in self.mido.get_input_names()
-            if there == (self.inp is not None):
+            find = lambda names: next((n for n in names() if CONTROLLER in n), None)
+            name = find(self.mido.get_input_names)
+            if bool(name) == (self.inp is not None):
                 return
-            if there:
-                self.inp, self.out = self.mido.open_input(CONTROLLER), self.mido.open_output(CONTROLLER)
+            if name:
+                self.inp = self.mido.open_input(name)
+                self.out = self.mido.open_output(find(self.mido.get_output_names))
                 self.lit = {}                       # the lamps of a replugged controller are off
             else:
                 self.inp.close()
@@ -1736,7 +1857,13 @@ def reloaded(value, seen, path=PALETTE_FILE, load=load_palettes):
         return value, path.stat().st_mtime_ns if path.exists() else None
 
 
-def open_words(network, size):
+def loopback(devices):
+    """The name of the loopback input among the audio devices, or None."""
+    inputs = [d["name"] for d in devices if d["max_input_channels"] > 0]
+    return next((name for wanted in LOOPBACKS for name in inputs if name.startswith(wanted)), None)
+
+
+def open_words(online, size, library, models, language):
     """The words of the show, or None where this computer cannot draw them."""
     try:
         from words import Screen
@@ -1745,32 +1872,53 @@ def open_words(network, size):
         print("no words:", type(e).__name__, e, flush=True)
         return None
     curator = vocals.Curator(log_file=DATA / "words-decisions.jsonl")
-    return Words(vocals.Vocals(online=network), curator, screen)
+    return Words(vocals.Vocals(*models, language=language, online=online, library=library), curator, screen)
 
 
-def run(seconds=None, network=True, size=(1920, 1080)):
+def run(seconds=None, online=False, size=(1920, 1080), library=None, small_models=False, language=vocals.LANGUAGE,
+        midimap=None, dry_run=False):
+    """library = the folder of the song library; None: the run reads and keeps no song."""
     import sounddevice as sd
     blocks = queue.Queue()
+    models = vocals.SMALL if small_models else (vocals.ACTIVE, vocals.VERIFY)
+    looks = here(load_looks())
+
+    def find_input():
+        return loopback(sd.query_devices()) or DEVICE
 
     def device_rate():
-        return int(sd.query_devices(DEVICE, "input")["default_samplerate"])
+        return int(sd.query_devices(device, "input")["default_samplerate"])
 
     def listen(rate):
-        stream = sd.InputStream(device=DEVICE, channels=2, samplerate=rate, blocksize=rate // 50, dtype="float32",
+        stream = sd.InputStream(device=device, channels=2, samplerate=rate, blocksize=rate // 50, dtype="float32",
                                 callback=lambda data, *_: blocks.put(data.mean(1).copy()))
         stream.start()
         return stream
 
-    rate = device_rate()
-    looks, listener, resample = load_looks(), Listener(load_library()), Resampler(rate)
-    print(f"{DEVICE} at {rate} Hz, {len(listener.library)} known songs, {len(looks)} looks", flush=True)
-    words, names = open_words(network, size), None
-    if words and network:
+    device = find_input()
+    if dry_run:
+        import mido
+        midi = next((n for n in mido.get_input_names() if CONTROLLER in n), "none, the show runs by itself")
+        print(f"audio input: {loopback(sd.query_devices()) or 'none found, install ' + DEVICE}\n"
+              f"MIDI Mix: {midi}\nlibrary: {library or 'off'}\nnetwork: {'on' if online else 'off'}\n"
+              f"words: {models[0]} checked by {models[1]}, language {language}\nlooks: {len(looks)}")
+        return
+    listener = Listener(load_library(library) if library else {})
+    try:
+        rate, stream = device_rate(), None
+        stream = listen(rate)
+    except Exception as e:          # no loopback device yet: silence, and the loop below opens it
+        print("audio:", type(e).__name__, e, flush=True)
+        rate, stream = 48000, None
+    resample = Resampler(rate)
+    print(f"{device} at {rate} Hz, {len(listener.library)} known songs, {len(looks)} looks", flush=True)
+    words, names = open_words(online, size, library, models, language), None
+    if words and online:
         try:
             names = Names()
         except ImportError:
             print("shazamio is not installed: no song names", flush=True)
-    controller, show, kept = Controller(), resume(OUT / "show.json", looks), None
+    controller, show = Controller(midimap), Show()
     print("MIDI Mix", "connected" if controller.inp else "not found", flush=True)
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     back = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -1779,12 +1927,11 @@ def run(seconds=None, network=True, size=(1920, 1080)):
     except OSError as e:
         print("no fps from Magic:", e, flush=True)
     back.setblocking(False)
-    (OUT).mkdir(exist_ok=True)
 
     lock = threading.Lock()
 
     def known(audio, marks, partial):
-        learned = remember(dict(listener.library), audio, marks, partial)
+        learned = remember(dict(listener.library), audio, marks, partial, folder=library)
         if not learned:
             return
         key, entry, replaced = learned
@@ -1796,7 +1943,6 @@ def run(seconds=None, network=True, size=(1920, 1080)):
     started, cpu, report, ask_at, refresh = time.time(), time.process_time(), 0.0, 10.0, 0.0
     palettes, palettes_seen, song, hinted, before_t = PALETTES, None, None, None, 0.0
     feelings, feelings_seen = FEELINGS, None
-    stream = listen(rate)
     heard_at = tried = time.time()
     try:
         while not seconds or time.time() - started < seconds:
@@ -1808,13 +1954,14 @@ def run(seconds=None, network=True, size=(1920, 1080)):
                     continue
                 if time.time() - tried >= REOPEN_S:
                     tried = time.time()
-                    print("no audio from", DEVICE, "- opening it again", flush=True)
+                    print("no audio from", device, "- opening it again", flush=True)
                     try:
                         if stream:
                             stream.close()
                             stream = None
                         sd._terminate()             # PortAudio lists the devices only when it starts
                         sd._initialize()
+                        device = find_input()
                         if (new := device_rate()) != rate:
                             rate, resample = new, Resampler(new)
                         stream = listen(rate)
@@ -1832,8 +1979,8 @@ def run(seconds=None, network=True, size=(1920, 1080)):
                     if name in ("half", "double"):
                         listener.octave(0.5 if name == "half" else 2.0)
                     edit = {"beat_one": listener.beat_one, "mark": listener.mark}.get(name)
-                    if edit and (key := edit()):
-                        write_json(DATA / f"{key}.json", listener.library[key]["cue"])
+                    if edit and (key := edit()):        # a known song: only with a library
+                        write_json(library / f"{key}.json", listener.library[key]["cue"])
                 heard = listener.feed(resample.feed(block.astype(float)))
             if not heard:
                 continue
@@ -1855,9 +2002,12 @@ def run(seconds=None, network=True, size=(1920, 1080)):
                         hinted, ask_at = None, h.t + 10
             now = heard[-1]
             while listener.finished:
-                savers.append(threading.Thread(target=known, args=listener.finished.pop(0)))
-                savers[-1].start()
+                recording = listener.finished.pop(0)
+                if library:
+                    savers.append(threading.Thread(target=known, args=recording))
+                    savers[-1].start()
             cue = listener.library[listener.song]["cue"] if listener.song else None
+            tagged = bool(cue and cue.get("artist") and cue.get("title"))
             ahead = replace(now, beat=now.beat + 0.03 * now.bpm / 60)
             values = outputs(show, ahead, controller.faders)
             if words:
@@ -1865,29 +2015,28 @@ def run(seconds=None, network=True, size=(1920, 1080)):
                 with words.guard():
                     if listener.song != song:
                         song = listener.song
-                        words.new_song(cue)
-                    if names and not cue and now.t >= ask_at and listener.length >= 10 * SR and now.part != "silence":
+                        words.new_song(cue, vocals.prepared(library, song) if library and song else ())
+                    if names and not tagged and now.t >= ask_at and listener.length >= 10 * SR and now.part != "silence":
                         names.ask(listener.tail(10), now.t - 10)
                         ask_at = now.t + (10 if not names.name else 30)
                     if names and names.name != hinted:
                         hinted = names.name
                         if hinted:
                             words.vocals.hint(*hinted)
+                    if names and names.name and listener.placed and not tagged:     # the library learns the name
+                        cue["artist"], cue["title"] = names.name
+                        write_json(library / f"{listener.song}.json", cue)
                     state = vocals.ShowState(CHAPTERS[show.chapter].name, values["tension"], values["drop"])
                     words.feel(feelings["emotions"].get(show.feeling.emotion, {}).get("words"))
                     unsure = listener.song and not listener.placed
-                    offset = None if unsure else listener.length / SR + listener.offset - now.t
+                    offset = None if unsure else listener.position - now.t
                     level, mode = words.tick(state, ahead.beat, now.bpm, offset, now.t - before_t)
                     values.update(words=fader * level, wordMode=mode)
             before_t = now.t
             if now.t >= refresh:                    # everything once a second, so a restarted Magic catches up
-                sent, refresh, alive, kept = {}, now.t + 1, alive + 1, None
+                sent, refresh, alive = {}, now.t + 1, alive + 1
                 palettes, palettes_seen = reloaded(palettes, palettes_seen)
                 feelings, feelings_seen = reloaded(feelings, feelings_seen, EMOTIONS_FILE, load_feelings)
-            saved = saved_state(show, now.beat)
-            if (shown := (saved["decks"], saved["on_b"], saved["chapter"])) != kept:
-                kept = shown
-                write_json(OUT / "show.json", saved)
             for key, value in {**values, "alive": alive}.items():
                 if sent.get(key) != value:
                     sent[key] = value
@@ -1915,9 +2064,10 @@ def run(seconds=None, network=True, size=(1920, 1080)):
             stream.close()
         if words:
             words.close()
-        listener.end_song(partial=True)
-        for recording in listener.finished:
-            known(*recording)
+        if library:
+            listener.end_song(partial=True)
+            for recording in listener.finished:
+                known(*recording)
         for t in savers:
             t.join()
         wall = time.time() - started
@@ -1961,6 +2111,8 @@ def virtualdj_grids(database):
 
 
 def score_songs(n, database=Path.home() / "Library/Application Support/VirtualDJ/database.xml"):
+    if not database.exists():
+        raise SystemExit("score compares with the beatgrids of a VirtualDJ library: none here")
     songs = sorted(virtualdj_grids(database))
     return random.Random(1).sample(songs, min(n, len(songs)))
 
@@ -2057,12 +2209,17 @@ def main():
     sub = ap.add_subparsers(dest="command", required=True)
     p = sub.add_parser("run")
     p.add_argument("--seconds", type=float)
-    p.add_argument("--no-network", action="store_true")
     p.add_argument("--size", default="1920x1080", type=lambda s: tuple(map(int, s.split("x"))),
                    help="render size of the text, as given to build.py")
+    p.add_argument("--library", action="store_const", const=DATA, help="remember songs and know the indexed ones")
+    p.add_argument("--online", action="store_true", help="song names and lyrics from the network")
+    p.add_argument("--small-models", action="store_true", help="words with the small models on the CPU")
+    p.add_argument("--language", default=vocals.LANGUAGE, help="language of the singing, for example en")
+    p.add_argument("--midi-map", type=Path, metavar="FILE", help="the map that `learn` made")
+    p.add_argument("--dry-run", action="store_true", help="say what was found and stop")
     p = sub.add_parser("index")
     p.add_argument("dir")
-    p.add_argument("--no-network", action="store_true")
+    p.add_argument("--online", action="store_true", help="fetch lyrics")
     p.add_argument("--jobs", type=int, default=max(1, os.cpu_count() - 2))
     sub.add_parser("learn")
     sub.add_parser("analyze").add_argument("file")
@@ -2073,9 +2230,9 @@ def main():
     p.add_argument("--stems", metavar="DIR")
     a = ap.parse_args()
     if a.command == "run":
-        run(a.seconds, not a.no_network, a.size)
+        run(a.seconds, a.online, a.size, a.library, a.small_models, a.language, a.midi_map, a.dry_run)
     elif a.command == "index":
-        index_folder(a.dir, network=not a.no_network, jobs=a.jobs)
+        index_folder(a.dir, online=a.online, jobs=a.jobs)
     elif a.command == "learn":
         learn()
     elif a.command == "analyze":

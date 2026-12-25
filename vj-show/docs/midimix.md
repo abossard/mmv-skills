@@ -37,4 +37,4 @@
 1. Run `.venv/bin/python vj-show/director.py learn`.
 2. Move each fader and push each button when the program asks.
 
-The map is saved in `vj-show/data/midimix.json`. Delete this file to use the factory map again. Magic keeps the factory notes for the master fader (CC 62) and BLACK (note 7).
+The map is saved in `vj-show/data/midimix.json`. Use it with `--midi-map vj-show/data/midimix.json`. Without this option the director uses the factory map. Magic keeps the factory notes for the master fader (CC 62) and BLACK (note 7).

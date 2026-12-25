@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# The show in one command, from a fresh clone: install what is missing, check, build, open Magic with its audio
+# restart, run the director. Nothing to set up and nothing from an earlier run.
+#
+#   vj-show/show [--dry-run] [--size WxH] [options of `director.py run`]
+#
+#   --library          remember songs, and know the ones of `director.py index`
+#   --online           song names and lyrics from the network
+#   --small-models     words with the small models on the CPU
+#   --language CODE    the language of the singing; default: detected
+#   --midi-map FILE    the map that `director.py learn` made
+#   --dry-run          install, check and build, then say what was found; Magic is not opened
+set -euo pipefail
+
+SHOW="$(cd "$(dirname "$0")" && pwd)"
+PY="$(dirname "$SHOW")/.venv/bin/python"
+
+size=1920x1080 dry= args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h|--help) sed -n '2,/^set /p' "$0" | sed '$d; s/^# \{0,1\}//'; exit ;;
+    --size) size="${2:?--size WxH}"; shift ;;
+    --dry-run) dry=1; args+=("$1") ;;
+    *) args+=("$1") ;;
+  esac
+  shift
+done
+
+"$SHOW/setup.sh" ensure
+"$PY" "$SHOW/build.py" --size "$size"
+if [ -z "$dry" ]; then      # Magic without sound is not an error of the show: the director starts in any case
+  "$PY" "$SHOW/build.py" --size "$size" --open || echo "note: see above. The director starts; open again: build.py --open"
+fi
+exec "$PY" "$SHOW/director.py" run --size "$size" ${args[@]+"${args[@]}"}

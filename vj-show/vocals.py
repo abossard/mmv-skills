@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Sung words from a live audio stream, and which of them may be shown.
 
-    vocals = Vocals(online=True)           # returns at once, a child process loads the models
+    vocals = Vocals()                      # returns at once, a child process loads the models
     vocals.feed(chunk, sample_rate)        # never blocks; chunk is (frames,) or (frames, channels)
     heard = vocals.poll()                  # never blocks; heard.presence .phrases .song
     vocals.hint("Artist", "Title")         # optional: a fingerprint named the song
@@ -19,11 +19,14 @@ song (then the database text is shown), a second transcriber that heard the same
 Times are seconds from the first sample fed. Phrases arrive some seconds after they end.
 The caller's script needs an `if __name__ == "__main__":` guard (the child is spawned).
 
+Without a library folder and without `online`, nothing that an earlier run wrote is read and nothing is sent.
+
 CLI: vocals.py [FILE] [--variant NAME] [--compete NAME ...] [--lrc FILE] [--seconds N]
-     vocals.py --download | --check | --build-lyrics-db | --prepare FOLDER [--limit N]
+     vocals.py --download | --check | --build-lyrics-db
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import multiprocessing as mp
 import os
@@ -46,12 +49,10 @@ from scipy.signal import resample_poly, stft
 RULES = Path(__file__).resolve().parent / "words.json"
 DATA = Path(__file__).resolve().parent / "data"
 MODELS = DATA / "models"
-PREPARED = DATA / "song-words"              # words of your own songs, made offline: vocals.py --prepare
-PREPARE, PREPARE_CHECK = "gpu-turbo", "cpu-small"     # offline there is time for the best model
 MIN_SONG_WORDS = 10                         # different words, from two phrases, before a song counts as found
 SEARCH_SECONDS = 0.5                        # one offline query is stopped after this
 LINE_MATCH = 0.6                            # share of a lyric line that must be heard before it is shown
-LYRICS_DB = DATA / "lyrics.db"              # optional offline lyric search: setup.sh lyrics-db
+LYRICS_DB = DATA / "lyrics.db"              # offline lyric search of the library: setup.sh lyrics-db
 LYRICS_DUMP = ("ernestchu/lrclib-20250319", 75)       # LRCLIB of March 2025 as parquet files
 
 
@@ -74,8 +75,11 @@ VARIANTS = {
     "cpu-base": Variant("cpp", "ggerganov/whisper.cpp", "ggml-base.bin"),
     "gpu-turbo": Variant("mlx", "mlx-community/whisper-large-v3-turbo"),
 }
-ACTIVE = "cpu-small"                        # its words are shown
-VERIFY = "cpu-base"                         # second opinion for the agreement proof
+SMALL = ("cpu-small", "cpu-base")           # (its words are shown, second opinion for the agreement proof)
+LARGE = ("gpu-turbo", "cpu-small")          # the best words so far; needs the Metal GPU of Apple Silicon
+HAS_GPU = importlib.util.find_spec("mlx_whisper") is not None
+ACTIVE, VERIFY = LARGE if HAS_GPU else SMALL
+LANGUAGE = "auto"                           # a fixed language translates other songs: words that nobody sang
 
 TAGGER = ("mispeech/ced-mini", "model.onnx")
 METER_REPO = "csukuangfj/sherpa-onnx-spleeter-2stems-int8"      # light stem model, measures the vocal level
@@ -100,7 +104,6 @@ he her here hey him his how i if im in into is it its ive just know la let like 
 our out ooh put say see she so some than that thats the their them then there these they this those till to too uh
 up us very wanna want was we were what when where which who why will with would yeah yes you your youre""".split())
 
-FIND_ONLINE = True                          # sends heard lyric lines to api.audd.io and song names to lrclib.net
 AUDD_TOKEN = os.environ.get("AUDD_TOKEN", "test")
 AGENT = {"User-Agent": "vj-show-vocals/0.1"}
 
@@ -554,13 +557,14 @@ def build_lyric_index():
 
 
 class Finder:
-    """Matches heard phrases to timed lyrics: saved lyrics, then the offline index, then an online search."""
+    """Matches heard phrases to timed lyrics: saved lyrics, then the offline index, then an online search.
+    folder = saved lyrics of the library; online sends heard lines to api.audd.io and song names to lrclib.net."""
 
-    def __init__(self, folder: Path = DATA / "heard-lyrics", online: bool = FIND_ONLINE, index: Path = LYRICS_DB):
+    def __init__(self, folder: Path | None = None, online: bool = False, index: Path | None = None):
         self.folder, self.online = folder, online
-        self.index = LyricIndex(index) if index.exists() else None
+        self.index = LyricIndex(index) if index and index.exists() else None
         self.known = {tuple(d["song"]): parse_lrc(d["lrc"])
-                      for d in (json.loads(p.read_text()) for p in folder.glob("*.json"))}
+                      for d in (json.loads(p.read_text()) for p in (folder.glob("*.json") if folder else ()))}
         self.phrases: deque[list[Word]] = deque(maxlen=6)
         self.jobs: queue.Queue | None = None
 
@@ -599,6 +603,8 @@ class Finder:
         lrc = next((h["syncedLyrics"] for h in hits if h.get("syncedLyrics")), None)
         if lrc:
             self.known[artist, title] = parse_lrc(lrc)
+            if not self.folder:
+                return
             self.folder.mkdir(parents=True, exist_ok=True)
             name = re.sub(r"\W+", "_", f"{artist} {title}")[:100]
             (self.folder / f"{name}.json").write_text(json.dumps({"song": [artist, title], "lrc": lrc}))
@@ -644,10 +650,19 @@ def model_path(repo: str, file: str) -> Path:
     return folder / file if file else folder
 
 
+def variants() -> list[str]:
+    """The variants that run on this machine."""
+    return [name for name, v in VARIANTS.items() if HAS_GPU or not v.gpu]
+
+
+def models() -> list[tuple[str, str]]:
+    return [TAGGER, *((METER_REPO, f) for f in METER_FILES),
+            *((VARIANTS[n].repo, VARIANTS[n].file) for n in variants())]
+
+
 def download():
     from huggingface_hub import snapshot_download
-    wanted = [TAGGER] + [(METER_REPO, f) for f in METER_FILES] + [(v.repo, v.file) for v in VARIANTS.values()]
-    for repo, file in wanted:
+    for repo, file in models():
         print(snapshot_download(repo, allow_patterns=[file] if file else None, local_dir=MODELS / repo.split("/")[1]))
 
 
@@ -691,7 +706,7 @@ class Meter:
 
 
 class Transcriber:
-    def __init__(self, name: str, language: str = "en", threads: int = 4):
+    def __init__(self, name: str, language: str = LANGUAGE, threads: int = 4):
         self.variant, self.language = VARIANTS[name], language
         path = str(model_path(self.variant.repo, self.variant.file))
         if self.variant.engine == "cpp":
@@ -704,13 +719,15 @@ class Transcriber:
     def raw(self, audio: np.ndarray) -> list[tuple[float, float, str, float]]:
         audio = np.pad(audio, (0, max(0, int(1.1 * RATE) - len(audio)))).astype(np.float32)
         if self.variant.engine == "cpp":
-            segments = self.model.transcribe(audio, extract_probability=True, language=self.language,
+            language = "" if self.language == "auto" else self.language       # "": whisper.cpp detects it
+            segments = self.model.transcribe(audio, extract_probability=True, language=language,
                                              audio_ctx=self.variant.audio_ctx,
                                              token_timestamps=True, max_len=1, split_on_word=True, no_context=True,
                                              suppress_nst=True, temperature_inc=0.0)
             return [(s.t0 / 100, s.t1 / 100, s.text.strip(), float(s.probability)) for s in segments if s.text.strip()]
         import mlx_whisper
-        result = mlx_whisper.transcribe(audio, path_or_hf_repo=self.model, language=self.language, word_timestamps=True,
+        language = None if self.language == "auto" else self.language
+        result = mlx_whisper.transcribe(audio, path_or_hf_repo=self.model, language=language, word_timestamps=True,
                                         condition_on_previous_text=False, temperature=0.0)
         return [(w["start"], w["end"], w["word"].strip(), float(w["probability"]))
                 for s in result["segments"] for w in s["words"]]
@@ -786,7 +803,7 @@ class Listener:
 class Scoreboard:
     """Runs variants on the same phrases and keeps their words and costs."""
 
-    def __init__(self, names: list[str], language: str = "en"):
+    def __init__(self, names: list[str], language: str = LANGUAGE):
         self.runners = {n: Transcriber(n, language) for n in names}
         self.words = {n: [] for n in names}
         self.cost = {n: [] for n in names}      # (audio seconds, wall seconds, cpu seconds)
@@ -861,56 +878,45 @@ def decode(path: Path, stream: int = 0) -> np.ndarray:
 
 
 class Preparer:
-    """One song file -> the words that may be shown, in song seconds. The VirtualDJ vocal stem is used if
-    it is there: `name.mp3.vdjstems`, stream 0."""
+    """One song of the library -> the words that may be shown, in song seconds."""
 
-    def __init__(self, language: str = "en", rules: Path = RULES):
-        self.board = Scoreboard([PREPARE, PREPARE_CHECK], language)
-        self.tagger, self.rules, self.finder = Tagger(), json.loads(rules.read_text()), Finder(index=LYRICS_DB)
+    def __init__(self, rules: Path = RULES):
+        self.board = Scoreboard([ACTIVE, VERIFY])
+        self.tagger, self.rules = Tagger(), json.loads(rules.read_text())
 
-    def __call__(self, path: Path) -> dict:
-        stem = Path(f"{path}.vdjstems")
+    def __call__(self, path: Path, stem: Path | None, lyrics: list[tuple[float, list[str]]]) -> dict:
+        """stem = the VirtualDJ stems file of the song (stream 0 is the voice); lyrics = its timed lines."""
         mix = decode(path)
-        voice = decode(stem) if stem.exists() else mix
-        listener, phrases, heard, proven = Listener(self.tagger), [], [], []
+        voice = decode(stem) if stem else mix
+        listener, heard, proven = Listener(self.tagger), [], []
         for i in range(0, len(voice), 44100):
             for kind, at, value in listener.push(voice[i:i + 44100], 44100):
                 if kind == "phrase":
                     samples, presence = value
                     audio = to_rate(samples, 44100)
-                    words = self.board.hear(PREPARE, audio, at)
-                    second = self.board.hear(PREPARE_CHECK, audio, at)
+                    words = self.board.hear(ACTIVE, audio, at)
+                    second = self.board.hear(VERIFY, audio, at)
                     heard += words
                     phrase = Phrase(tuple(words), tuple(second), presence=presence)
                     if words:
                         proof, sure, _ = prove(phrase, Memory(), self.rules, self.rules["proof"]["min_confidence"], 0)
                         if proof:
                             proven.append((proof, list(sure)))
-        artist, _, title = path.stem.partition(" - ")
-        title_only = re.sub(r"\s*[\[(].*", "", title)
-        try:
-            self.finder.fetch(artist.split(" ft ")[0].split(" & ")[0], title_only)
-        except (OSError, ValueError) as error:
-            print(f"vocals: lyric fetch failed: {error}", flush=True)
-        lyrics = next((v for (a, t), v in self.finder.known.items() if key(t) == key(title_only)), None)
         lines = [("lyrics", line) for line in align_lines(heard, lyrics)] if lyrics else []
         lines = lines or proven                 # no lyrics, or another edit: only what two models agree on
-        level = lambda words: 10 * np.log10((np.mean(voice[int(words[0].start * 44100):int(words[-1].end * 44100)] ** 2)
-                                             + 1e-10) / (np.mean(mix[int(words[0].start * 44100):int(
-                                                 words[-1].end * 44100)] ** 2) + 1e-10))
-        return {"name": path.stem, "stem": stem.exists(), "lyrics": bool(lyrics),
-                "lines": [{"proof": proof, "level_db": round(float(level(words)), 1),
+        power = lambda x, words: np.mean(x[int(words[0].start * 44100):int(words[-1].end * 44100)] ** 2) + 1e-10
+        return {"lines": [{"proof": proof, "level_db": round(float(10 * np.log10(power(voice, words) / power(mix, words))), 1),
                            "words": [[w.start, w.end, w.text] for w in words]} for proof, words in lines]}
 
 
-def song_file(name: str) -> Path:
-    return PREPARED / (re.sub(r"\W+", "_", name)[:120] + ".json")
+def song_file(folder: Path, song: str) -> Path:
+    """The stored words of a song of the library. `song` is its fingerprint id, never a file name."""
+    return folder / "song-words" / f"{song}.json"
 
 
-def prepared(name: str, song_start: float = 0.0) -> list[Phrase]:
-    """The stored phrases of a prepared song (`name` is its file name without ".mp3"), in stream seconds if
-    the song started at `song_start`. Give each to Curator.consider when its time comes."""
-    path = song_file(name)
+def prepared(folder: Path, song: str, song_start: float = 0.0) -> list[Phrase]:
+    """The stored phrases of a song, in stream seconds if the song started at `song_start`."""
+    path = song_file(folder, song)
     if not path.exists():
         return []
     return [Phrase(words, lyric=words if line["proof"] == "lyrics" else (), second=words, level_db=line["level_db"])
@@ -918,31 +924,34 @@ def prepared(name: str, song_start: float = 0.0) -> list[Phrase]:
             for words in [tuple(Word(a + song_start, b + song_start, text, 1.0) for a, b, text in line["words"])]]
 
 
-def prepare(folder: Path, limit: int | None, language: str):
-    songs = sorted(p for p in folder.rglob("*") if p.suffix.lower() in (".mp3", ".m4a", ".aif", ".aiff", ".wav", ".flac"))
-    todo = [p for p in songs if not song_file(p.stem).exists()][:limit]
-    print(f"{len(songs)} songs, {len(todo)} to prepare", flush=True)
-    worker = Preparer(language)
-    PREPARED.mkdir(parents=True, exist_ok=True)
-    for n, path in enumerate(todo, 1):
+def prepare(folder: Path, songs: list[tuple[str, Path, Path | None, list]]) -> None:
+    """Store the words of each (id, file, stems file, lyric lines) that has none. Can be stopped and run again."""
+    todo = [song for song in songs if not song_file(folder, song[0]).exists()]
+    if not todo:
+        return
+    print(f"words: {len(todo)} songs to prepare", flush=True)
+    worker = Preparer()
+    (folder / "song-words").mkdir(parents=True, exist_ok=True)
+    for n, (song, path, stem, lyrics) in enumerate(todo, 1):
         began = time.time()
         try:
-            result = worker(path)
+            result = worker(path, stem, lyrics)
         except Exception as error:                 # one broken file must not stop the batch
-            print(f"{n}/{len(todo)} FAILED {path.name}: {error}", flush=True)
+            print(f"words {n}/{len(todo)} FAILED {path.name}: {error}", flush=True)
             continue
-        song_file(path.stem).write_text(json.dumps(result))
-        print(f"{n}/{len(todo)} {time.time() - began:.0f} s  lines {len(result['lines'])}  lyrics {result['lyrics']}  "
-              f"stem {result['stem']}  {path.stem}", flush=True)
+        song_file(folder, song).write_text(json.dumps(result))
+        print(f"words {n}/{len(todo)} {time.time() - began:.0f} s  lines {len(result['lines'])}", flush=True)
 
 
 # ---- the child process ----
 
-def _transcribe(phrases: queue.Queue, hints: queue.Queue, events, names: list[str], language: str, online: bool):
-    finder = Finder(online=online)
-    finder.background()
+def _transcribe(phrases: queue.Queue, hints: queue.Queue, events, names: list[str], verify: str, language: str,
+                online: bool, library: Path | None):
     try:
-        pipeline, song = Pipeline(names, VERIFY, language, finder), None
+        finder = (Finder(library / "heard-lyrics", online, library / "lyrics.db") if library
+                  else Finder(online=online))
+        finder.background()
+        pipeline, song = Pipeline(names, verify, language, finder), None
     except Exception as error:          # the show goes on without words
         print(f"vocals: no words, a model cannot load: {type(error).__name__}: {error}", flush=True)
         return
@@ -965,13 +974,13 @@ def _transcribe(phrases: queue.Queue, hints: queue.Queue, events, names: list[st
             print(f"vocals: a phrase was lost: {type(error).__name__}: {error}", flush=True)
 
 
-def _child(chunks, events, names: list[str], language: str, online: bool):
+def _child(chunks, events, names: list[str], *how):
     os.nice(5)                       # Magic and the director come first
     listener = Listener(Tagger())
     phrases: queue.Queue = queue.Queue(maxsize=2)
     hints: queue.Queue = queue.Queue()
     if names:
-        args = (phrases, hints, events, names, language, online)
+        args = (phrases, hints, events, names, *how)
         threading.Thread(target=_transcribe, args=args, daemon=True).start()
     while mp.parent_process().is_alive():
         try:
@@ -999,15 +1008,15 @@ def _child(chunks, events, names: list[str], language: str, online: bool):
 class Vocals:
     """The live pipeline. `variant` drives the output, `compete` only logs to data/vocals-scoreboard.jsonl."""
 
-    def __init__(self, variant: str | None = ACTIVE, compete: tuple[str, ...] = (), language: str = "en",
-                 online: bool = FIND_ONLINE):
+    def __init__(self, variant: str | None = ACTIVE, verify: str = VERIFY, compete: tuple[str, ...] = (),
+                 language: str = LANGUAGE, online: bool = False, library: Path | None = None):
         context = mp.get_context("spawn")
         self._chunks = context.Queue(maxsize=200)
         self._events = context.Queue()
         self._position, self._rate = 0, RATE
         self._heard, self._reported = Heard(), False
         names = [variant, *compete] if variant else []
-        args = (self._chunks, self._events, names, language, online)
+        args = (self._chunks, self._events, names, verify, language, online, library)
         self.process = context.Process(target=_child, args=args, daemon=True)
         self.process.start()
 
@@ -1085,7 +1094,7 @@ def _run_file(path: str, names: list[str], language: str, lrc: str | None):
 
 def _run_live(seconds: float, variant: str, compete: list[str], language: str):
     import sounddevice as sd
-    vocals, curator = Vocals(variant, tuple(compete), language), Curator()
+    vocals, curator = Vocals(variant, compete=tuple(compete), language=language), Curator()
     fed = [0]
 
     def take(data, frames, *_):
@@ -1119,17 +1128,13 @@ def main():
     parser.add_argument("--compete", nargs="+", default=[], choices=VARIANTS, help="also run these and score them")
     parser.add_argument("--lrc", help="reference lyrics of FILE, for word error")
     parser.add_argument("--seconds", type=float, default=1e9)
-    parser.add_argument("--language", default="en")
+    parser.add_argument("--language", default=LANGUAGE)
     parser.add_argument("--download", action="store_true", help="fetch the models of every variant")
     parser.add_argument("--check", action="store_true", help="load the models and run them once")
-    parser.add_argument("--prepare", metavar="FOLDER", help="store the words of every song in FOLDER")
-    parser.add_argument("--limit", type=int, help="prepare at most this many new songs")
     parser.add_argument("--build-lyrics-db", action="store_true", help="build the offline lyric search (large)")
     args = parser.parse_args()
     if args.download:
         download()
-    elif args.prepare:
-        prepare(Path(args.prepare), args.limit, args.language)
     elif args.build_lyrics_db:
         DATA.mkdir(exist_ok=True)
         build_lyric_index()
@@ -1137,7 +1142,7 @@ def main():
         Tagger()(np.zeros(RATE, np.float32))
         Meter()(np.zeros(RATE, np.float32), RATE)
         Curator(log_file=None)
-        for name in VARIANTS:
+        for name in variants():
             Transcriber(name, args.language)(np.zeros(RATE, np.float32), 0.0)
             print(f"{name} loads and runs")
     elif args.file:

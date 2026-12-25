@@ -63,14 +63,7 @@ def freeze(repo, dest):
         missing.append(str(show / "out" / "Show.magic"))
 
     (copy / "data").mkdir()
-    for name in ("models", "lyrics.db", "lyrics.db-wal", "lyrics.db-shm"):     # large and only read
-        if (show / "data" / name).exists():
-            (copy / "data" / name).symlink_to(show / "data" / name)
-    for name in ("song-words", "midimix.json"):
-        source = show / "data" / name
-        if source.is_dir():
-            shutil.copytree(source, copy / "data" / name)
-        elif source.exists():
-            shutil.copy(source, copy / "data" / name)
+    if (show / "data" / "models").exists():                    # large and only read; nothing else: a default run
+        (copy / "data" / "models").symlink_to(show / "data" / "models")
     (dest / "missing.json").write_text(json.dumps(sorted(set(missing))))
     return copy

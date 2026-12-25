@@ -416,7 +416,7 @@
   "revision": 1,
   "hash": "37d141faebd0f0d7b5312c1308146f732ba3f932a8132d2e87c506f78ba2773b",
   "source": {
-    "blend": "/Users/abossard/Desktop/projects/swift-vj/Tools/magic-blender-lab/scenes/synthwave_planet.blend",
+    "blend": "synthwave_planet.blend",
     "sha256": "769f22fb7e9c18dc75281308517389fd55348f792bcbf128fabe33df15c29878",
     "scene": "Scene",
     "scripts": {

@@ -20,6 +20,7 @@ screen.close()
 - Without a text the look passes through unchanged, at each level.
 
 ## Failures and late words
+- The transcribers detect the language. `--language en` fixes it.
 - An error in the words never stops the director. The director prints it, and the words that failed do not show.
 - A broken or missing `words.json` keeps the last good rules.
 - The online lookup runs beside the transcription. A phrase does not wait for it.
@@ -77,7 +78,7 @@ Decision: Syphon. Decided by information.
 | Glow field and reveal order | no | yes |
 | Cost | none | a server in the director process, 2 to 3 ms for each new text |
 
-`build.py` keeps the TextFile under the stream. It shows only when the stream is absent.
+The show has no TextFile module. When the stream is absent, no word shows.
 
 ## Try it
 ```sh

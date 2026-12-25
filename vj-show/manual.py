@@ -31,6 +31,7 @@ PAGE, CSS = HERE.parent / "docs" / "vj-show" / "index.html", HERE / "manual.css"
 IMG, EVIDENCE = PAGE.parent / "img", HERE / "out" / "evidence"
 TILE, GAP, COLUMNS, ROWS, LABEL = (480, 270), 4, 3, 6, 18      # the sheets of grabbed frames; LABEL: rows to cut
 PY, DIRECTOR = ".venv/bin/python", "vj-show/director.py"
+SHOW, AGAIN = "vj-show/show", "%s %s run" % (PY, DIRECTOR)          # the whole show; the director alone
 OPEN = "%s vj-show/build.py --open" % PY
 RESTART = (             # (verb, what): the four clicks in Magic
     ("Open the menu", "Window > Input Sources Window..."),
@@ -52,7 +53,7 @@ EMERGENCY = (           # (key word, when, what to do). %s: the safe look
     ("HOLD", "This look must stay", "Push **HOLD**."),
     ("Director stuck", "The director stopped or does strange things",
      "Push **Control+C** in its terminal. Pull the **master fader** down first if the picture must stay dark: BLACK "
-     "ends and the brightness goes to 100 %%. The look stays. Then run `%s %s run`." % (PY, DIRECTOR)),
+     "ends and the brightness goes to 100 %%. The look stays until you run `%s`, which picks a new look." % AGAIN),
 )
 WITHOUT = "No director: only the master fader and BLACK operate. BLACK is black only while you hold it."
 SLOW_OPEN = "If this does not help, run `%s`. The picture stops while the show loads." % OPEN
@@ -60,7 +61,7 @@ TROUBLE = (             # (you see, do this). None: the steps of NO_MOVEMENT
     ("The picture does not move with the music, or `MAGIC HEARS NOTHING`", None),
     ("`no audio from %s`" % d.DEVICE, "Send the sound of the computer to a device that contains %s." % d.DEVICE),
     ("`MIDI Mix not found`, or the buttons do nothing",
-     "Connect the %s. Start the director again." % d.CONTROLLER),
+     "Connect the %s. The director finds it by itself. Without it, the show runs by itself." % d.CONTROLLER),
     ("The screen is black", "BLACK light on: push **BLACK**. Else move the master fader up."),
     ("The look never changes", "Look at the HOLD, SAFE, MANUAL and ARM CUT lights. Push each button that has its "
      "light on. Make sure that the director runs."),
@@ -75,11 +76,21 @@ NOW = (                 # (what, how you know it, an example line of the directo
     ("Look", "The last change line, `decks (12, 3) A dissolve`: the letter is the old side, so 3 is the new look. "
      "With no `dissolve` or `wipe` at the end (hard cut), the number at the letter is the look.",
      "  42.1s  124.0 BPM  drop      drop      chapter Blueprint  decks (12, 3) A dissolve"),
-    ("Song", "The status line, each 5 seconds: `song <code>` for a known song, `song -` for an unknown song.",
+    ("Song", "The status line, each 5 seconds: `song <code>` for a known song (only with `--library`), else `song -`.",
      "  45.0s  124.0 BPM beat    93.0 groove    level -18.2 dB  song -  cpu  9.1%  Magic fps 60.0"),
-    ("Song name", "A name shows only as `name: artist - title`, after an online search.", "name: artist - title"),
+    ("Song name", "Only with `--online`: `name: artist - title`, after a search.", "name: artist - title"),
 )
-NEED = "You need: a Mac, Magic, %s, uv, ffmpeg." % d.DEVICE
+NEED = "You need: a Mac, Magic and Homebrew. `%s` installs the rest." % SHOW
+OPTIONS = (             # (option of the show command, what it adds). Without options nothing is kept and nothing is sent
+    ("--library", "Keeps the songs that it hears, and knows the songs of `%s %s index <music folder>`: position, drops, "
+     "stored words, emotion." % (PY, DIRECTOR)),
+    ("--online", "Song names (Shazam) and lyrics from the network. It sends sound and heard lines."),
+    ("--small-models", "Words from the small models on the CPU, for a Mac that the large model loads too much."),
+    ("--language en", "The language of the singing. Without it, it is detected."),
+    ("--midi-map vj-show/data/midimix.json", "The MIDI map that `%s %s learn` made." % (PY, DIRECTOR)),
+    ("--size 1280x720", "Render size. Default: 1920x1080."),
+    ("--dry-run", "Installs, checks and builds, then says what it found. Magic is not opened."),
+)
 END = "To end: pull the master fader down. Push Control+C. Stop Magic."
 LAMPS = ("Chapter lights (SOLO 1 to %d)" % len(d.CHAPTERS),
          "The light that is on shows the chapter. A push does nothing while the emotion page is closed.")
@@ -181,25 +192,22 @@ def plain_line(look, n):
 
 def start_steps():
     """[(title, text)] of the start."""
-    setup = (HERE / "setup.sh").exists()
-    install = [("Install one time", "Run `vj-show/setup.sh install`.")] if setup else []
-    check = [("Check", "Run `vj-show/setup.sh doctor`. Each `FAIL` line tells you the fix.")] if setup else []
-    connect = ("Connect and play music", "Connect the %s with its cable. In Audio MIDI Setup, make a Multi-Output "
-               "Device with your speakers and %s. Select it as the sound output. Play music."
-               % (d.CONTROLLER, d.DEVICE))
-    return [*install, connect, *check,
-            ("Open the show", "Run `%s`. This builds the show, opens it in Magic and restarts the audio output of "
-             "Magic. The terminal needs the macOS Accessibility permission. Last line `Magic hears level ...`: good. "
-             "`Magic hears nothing`: restart the audio output. `port %d is in use`: the director runs already, so the "
-             "level is not checked." % (OPEN, build.OSC_OUT)),
+    connect = ("Connect and play music", "In Audio MIDI Setup, make a Multi-Output Device with your speakers and %s. "
+               "Select it as the sound output. Play music. If you have a %s, connect it with its cable."
+               % (d.DEVICE, d.CONTROLLER))
+    return [connect,
+            ("Start the show", "Run `%s`. It installs what is missing, checks the Mac, builds the show, opens it in "
+             "Magic, restarts the audio output of Magic and starts the director. The first run needs the network and "
+             "takes some minutes. A `FAIL` line tells you the fix. The terminal needs the macOS Accessibility "
+             "permission. `Magic hears level ...`: good. `Magic hears nothing`: restart the audio output. Stop the "
+             "director with Control+C." % SHOW),
             ("Put the picture on the projector", "Use an extended desktop, not mirror. In Magic, push **Command+F** "
-             "until the picture is on the projector. Do not close the Editor window: that stops Magic."),
-            ("Start the director", "Run `%s %s run`. Stop it with Control+C." % (PY, DIRECTOR))]
+             "until the picture is on the projector. Do not close the Editor window: that stops Magic.")]
 
 
 def open_step():
     """The number of the start step that opens the show."""
-    return 1 + [title for title, _ in start_steps()].index("Open the show")
+    return 1 + [title for title, _ in start_steps()].index("Start the show")
 
 
 def card_keys():
@@ -256,12 +264,14 @@ def manual():
         "# Show manual",
         "<!-- vj-show/manual.py writes this file. Change manual.py, not this file. -->",
         "**Magic** draws the picture. The **director** listens to the music and decides what Magic shows. "
-        "The **%s** is your controller." % d.CONTROLLER,
+        "The **%s** is your controller, if you have one." % d.CONTROLLER,
         "All of it in pictures, with a cue card to print: [docs/vj-show/index.html](../docs/vj-show/index.html).",
         "## Start",
         "%s Type each command in a terminal, in the mmv-skills folder." % NEED,
         "\n".join("%d. **%s.** %s" % (i + 1, *step) for i, step in enumerate(start_steps())),
         END,
+        "## Options",
+        table(["`%s` and" % SHOW, "Adds"], [["`%s`" % name, what] for name, what in OPTIONS]),
         "## What plays now",
         bullets(*("**%s:** %s" % (what, how) for what, how, _ in NOW)),
         "```\n%s\n```" % "\n".join(line for _, _, line in NOW if line),
@@ -279,8 +289,8 @@ def manual():
                ["Fader", *fader, "Master fader: " + ", ".join("**%s**" % FADERS[k][0] for k in master)]]),
         "%s: %s" % LAMPS,
         "## Emotions",
-        "The show takes the emotion from the lyrics of a known song. To choose one: push **%s**, then push a button "
-        "of this table. Push it again to go back to automatic." % BUTTONS["feel"][0],
+        "With `--library`, the show takes the emotion from the lyrics of a known song. To choose one: push **%s**, then "
+        "push a button of this table. Push it again to go back to automatic." % BUTTONS["feel"][0],
         table(["Button", *(button for button, _ in emotion_rows())],
               [["Emotion", *(e["id"] for _, e in emotion_rows())]]),
         "## Emergency",
@@ -459,9 +469,9 @@ def controller_html(looks):
         "controls", d.CONTROLLER, controller(), "<h3>Buttons</h3>", div("cards", *buttons),
         "<p>You hear a drop before the director does? Push <b>ARM CUT</b>. Then push <b>MARK DROP</b> on the drop.</p>",
         "<h3>Faders</h3>", div("cards", *faders), "<h3>Knobs</h3>", div("cards", *knobs),
-        "<p>%s</p>" % rich("A button does the wrong thing: run `%s %s learn`, move each control when asked, then start "
-                           "the director again. Magic still uses the factory numbers for BLACK and the master fader. "
-                           "To go back to the factory map, delete `vj-show/data/midimix.json`." % (PY, DIRECTOR)))
+        "<p>%s</p>" % rich("A button does the wrong thing: run `%s %s learn`, move each control when asked, then run "
+                           "`%s --midi-map vj-show/data/midimix.json`. Magic still uses the factory numbers for BLACK "
+                           "and the master fader." % (PY, DIRECTOR, SHOW)))
 
 
 def chapters_html():
@@ -522,42 +532,40 @@ def emotions_html():
                          "<small>Grounds: %s</small>" % ", ".join(e["palettes"])))
     return section(
         "emotions", "Emotions",
-        "<p>%s</p>" % rich("The show takes the emotion from the lyrics of a known song. Weak proof gives no emotion. "
-                           "To choose one: push **%s**, then push the button of the emotion. Push it again to go back "
+        "<p>%s</p>" % rich("With `--library`, the show takes the emotion from the lyrics of a known song. Weak proof "
+                           "gives no emotion. To choose one: push **%s**, then push the button of the emotion. Push it again to go back "
                            "to automatic." % BUTTONS["feel"][0]),
-        "<p>%s</p>" % rich("Before the show: `%s vj-show/emotion.py --download` one time, then "
-                           "`%s vj-show/emotion.py --prepare` after the index." % (PY, PY)),
+        "<p>%s</p>" % rich("For the automatic emotion, run `%s vj-show/emotion.py --prepare` after the index." % PY),
         div("cards", *cards))
 
 
 def memory_html():
     return section(
         "words", "Words and song memory",
-        flow(("Music folder", "before the show"), ("Index", "beats, drops, lyrics"),
-             ("Known song", "cuts on each drop")),
-        "<p>%s</p>" % rich("`%s %s index <music folder>`" % (PY, DIRECTOR)),
+        "<p>%s</p>" % rich("Without an option, the show knows only the sound that plays. It needs no preparation, keeps "
+                           "no song and sends nothing."),
         "<ul><li>%s</li></ul>" % "</li><li>".join(map(rich, (
-            "You can stop it. Run it again to continue.",
+            "A word shows only with proof: two transcribers heard it, or lyrics confirm it. No proof, no words. Words "
+            "come some seconds after you hear them.",
+            "A quiet voice gives dimmer words."))),
+        "<h3>Options</h3>",
+        "<ul><li>%s</li></ul>" % "</li><li>".join(rich("`%s %s`: %s" % (SHOW, name, what)) for name, what in OPTIONS),
+        "<h3>The library</h3>",
+        flow(("Music folder", "before the show"), ("Index", "beats, drops, words"), ("Known song", "cuts on each drop")),
+        "<p>%s</p>" % rich("`%s %s index <music folder>`, then `%s --library`." % (PY, DIRECTOR, SHOW)),
+        "<ul><li>%s</li></ul>" % "</li><li>".join(map(rich, (
+            "You can stop the index. Run it again to continue. It makes the words of each song with the large models: "
+            "this takes longest. Add `--online` to fetch lyrics.",
             "It reads mp3, m4a, wav, flac and other audio files.",
-            "It also remembers what it hears. After an unknown song ends, the director saves it.",
-            "A word shows only with proof: the director heard it, and the lyrics or a second transcriber agree. A "
-            "song position alone never shows a word. Words come some seconds after you hear them.",
-            "Lyrics and prepared words (`%s vj-show/vocals.py --prepare <music folder>`) of a known song make this "
-            "proof better." % PY,
-            "A quiet voice gives dimmer words.",
-            "For other songs, the director sends 10 seconds of sound to Shazam to find the name. It also sends heard "
-            "lines to a lyric search.",
-            "Add `--no-network` to stop this. Words then operate offline.",
-            "No proof, no words."))))
+            "A song position alone never shows a live word. Stored words show while a voice is heard."))))
 
 
 def check_html(looks):
-    doctor = ["`vj-show/setup.sh doctor` shows no `FAIL`."] if (HERE / "setup.sh").exists() else []
+    doctor = ["`vj-show/setup.sh doctor` shows no `FAIL`."]
     nc = [str(n) for n, look in looks.items() if look.get("commercial") is False]
     paid = ["For a paid show: looks %s are non-commercial. Get permission, or remove them from `vj-show/looks.json` "
             "and open the show again." % ", ".join(nc)] if nc else []
     items = doctor + [
-        "The music folder is prepared.",
         "No builds and no other heavy programs run on the computer.",
         "The %s is connected. The director says `MIDI Mix connected`." % d.CONTROLLER,
         "The show is open with the open command of step %d. The picture moves with the music." % open_step(),
@@ -577,7 +585,7 @@ def cue_html(looks):
     """The one page to print."""
     safe = safe_name(looks)
     commands = ["<li><b>%s</b> <code>%s</code></li>" % (title, command) for title, command in (
-        ("Open the show", OPEN), ("Start the director", "%s %s run" % (PY, DIRECTOR)))]
+        ("Start the show", SHOW), ("Start the director again", AGAIN))]
     alarms = "".join("<tr><th>%s</th><td>%s</td></tr>" % (when, rich(do)) for _, when, do in emergency_rows(safe))
     tabled = ("black", "hold", "safe")          # the table says what these do
     words = ("hide", "more", "fewer")           # one line, so that the card stays on one page

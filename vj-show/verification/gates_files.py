@@ -1,7 +1,7 @@
 """The gates that need no Magic: song memory (9), manual (10), words (14)."""
+import itertools
 import json
 import re
-import sqlite3
 from dataclasses import replace
 from pathlib import Path
 
@@ -36,10 +36,12 @@ def gate9(folder, audio):
     """A song heard once is recognised on replay, within 0.5 s."""
     if not audio.music:
         return "NOT PROVEN", {"reason": "needs --music FOLDER"}
-    fit = (f for f in songs(audio.music) if 150 <= duration(f) <= 330)
-    song, other = next(fit), next(fit)
+    fit = list(itertools.islice((f for f in songs(audio.music) if 150 <= duration(f) <= 330), 2))
+    if len(fit) < 2:
+        return "NOT PROVEN", {"reason": "needs two songs of 150 to 330 s in --music FOLDER"}
+    song, other = fit
     parts = [song, excerpt(folder, song, 60, 30), excerpt(folder, other, 60, 30)]
-    with Playback() as playback:                            # one whole song, a part again, a part of another
+    with Playback(audio) as playback:                       # one whole song, a part again, a part of another
         heard_once, again, stranger = (playback.play(audio, part) for part in parts)
     memory = folder / "gate09_memory"
     listener, _ = hear({}, np.r_[heard_once, np.zeros(3 * audio.rate, np.float32)], audio.rate)      # it ends
@@ -111,30 +113,16 @@ def gate10(folder, audio):
                    control_looks_changed_without_build=[p[:160] for p in new[:3]])
 
 
-def index_options():
-    """{} to use the offline lyric index of vocals.py as the show does; {"index": nothing} while it is locked by
-    the program that builds it (the reason is then reported)."""
-    if not vocals.LYRICS_DB.exists():
-        return {}
-    try:
-        vocals.LyricIndex()
-        return {}
-    except sqlite3.OperationalError:
-        return {"index": Path("none")}
-
-
 def words_shown(folder, name, x, rate, lyrics=None):
-    """A recording through the live word path of vocals.py (listener, both transcribers, lyric finder, policy)
-    -> (the items the policy shows, the phrases heard). lyrics = (song, LRC text) is the only lyric file known
-    then, and nothing is looked up."""
+    """A recording through the word path of a default run of vocals.py (listener, both transcribers, policy)
+    -> (the items the policy shows, the phrases heard). lyrics = (song, LRC text) is a lyric file that is known
+    then; nothing is looked up."""
     store = folder / f"{name}_lyrics"
     store.mkdir(exist_ok=True)
     if lyrics:
         (store / "given.json").write_text(json.dumps({"song": lyrics[0], "lrc": lyrics[1]}))
     listener, curator = vocals.Listener(vocals.Tagger()), vocals.Curator(log_file=folder / f"{name}.decisions.jsonl")
-    index = {"index": Path("none")} if lyrics else index_options()
-    pipeline = vocals.Pipeline([vocals.ACTIVE], vocals.VERIFY, "en",
-                               vocals.Finder(store, online=vocals.FIND_ONLINE and not lyrics, **index))
+    pipeline = vocals.Pipeline([vocals.ACTIVE], vocals.VERIFY, vocals.LANGUAGE, vocals.Finder(store))
     x = x.astype(np.float32)
     wavfile.write(folder / f"{name}.wav", rate, x)
     shown, phrases = [], []
@@ -167,7 +155,7 @@ def lyrics_from_files(folder, audio):
     """Local songs whose looked-up lyrics are heard in their vocal stem, one after the other -> (name, lyrics timed
     to this file, 90 s of it, its rate, position of that part, the same with the voice 12 dB down)."""
     listener = vocals.Transcriber("gpu-turbo", "en")
-    for song in songs(audio.music)[:60]:
+    for song in songs(audio.music, stems=True)[:60]:
         tags = {k.lower(): v for k, v in probe(song)["format"].get("tags", {}).items()}
         if "artist" not in tags or "title" not in tags:
             continue
@@ -220,13 +208,10 @@ def gate14(folder, audio):
         mismatched_lyrics_shown += sum("lyrics" in i.proof for i in mismatched)
         all_phrases += phrases
         judge("quiet_voice", words_shown(folder, f"words_quiet{n}", quiet, rate)[0], reference, offset)
-        if stored := vocals.prepared(title):                # prepared songs
-            curator = vocals.Curator(log_file=None)
-            judge("prepared_song", [i for phrase in stored if (i := curator.consider(phrase))], reference, 0)
         if scores["song"]["words_shown"] >= 3 * MIN_WORDS or n == 5:
             break
     if not used:
-        return "NOT PROVEN", {"reason": "no song with reference lyrics: give --music FOLDER",
+        return "NOT PROVEN", {"reason": "no song with stems and reference lyrics: give --music FOLDER",
                               "texts_shown_for_noise": len(noise)}
     holds, compared = quiet_only_restyles(all_phrases)
     silent = {"noise": len(noise), "from_the_mismatched_file": mismatched_lyrics_shown}
@@ -235,8 +220,6 @@ def gate14(folder, audio):
         row.update(wrong=row["wrong"][:40], proofs=sorted(row["proofs"]), styles=sorted(row["styles"]))
     numbers = dict(scores, songs=used, phrases_heard=len(all_phrases), quiet_voice_only_changes_the_style=holds,
                    phrases_compared=compared, shown_in_controls=silent)
-    if index_options():
-        numbers["offline_lyric_index"] = "locked by another program: not used in this run"
     right = all(row["share_right"] is None or row["share_right"] >= 0.98 for row in scores.values())
     status, numbers = verdict(holds and right, not any(silent.values()), **numbers)
     if status == "PASS" and scores["song"]["words_shown"] < MIN_WORDS:

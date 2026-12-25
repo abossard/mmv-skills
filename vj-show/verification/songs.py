@@ -1,4 +1,5 @@
-"""Local songs (--music), read only. The stems next to a song are ground truth that the show never gets."""
+"""Local songs (--music), read only. The stems next to a song, where there are some, are ground truth that the show
+never gets."""
 import json
 import os
 import random
@@ -8,14 +9,15 @@ from pathlib import Path
 import numpy as np
 from scipy.io import wavfile
 
+import director
+
 from .measures import drop_in
 
 
-def songs(folder, seed=1):
-    """The songs that are on the disk and have stems, in a fixed random order."""
-    on_disk = lambda f: f.exists() and os.stat(f).st_blocks * 512 >= os.stat(f).st_size > 0
-    found = sorted(f.with_suffix("") for f in Path(folder).rglob("*.mp3.vdjstems"))
-    found = [f for f in found if on_disk(f) and on_disk(Path(f"{f}.vdjstems"))]
+def songs(folder, stems=False, seed=1):
+    """The songs that are on the disk, in a fixed random order; `stems`: only those with a VirtualDJ stems file."""
+    on_disk = lambda f: f is not None and os.stat(f).st_blocks * 512 >= os.stat(f).st_size > 0
+    found = [f for f in director.audio_files(folder) if on_disk(f) and (not stems or on_disk(director.find_stems(f)))]
     random.Random(seed).shuffle(found)
     return found
 
@@ -39,7 +41,7 @@ def samples(path, rate, start=0.0, seconds=None, stream=0):
 
 def stem(song, name, rate, start=0.0, seconds=None):
     """One of vocal, hihat, bass, instruments, kick."""
-    path = f"{song}.vdjstems"
+    path = director.find_stems(song)
     names = [x.get("tags", {}).get("title") for x in probe(path)["streams"]]
     return samples(path, rate, start, seconds, names.index(name))
 

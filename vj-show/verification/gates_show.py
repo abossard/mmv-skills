@@ -215,16 +215,13 @@ def directed(rig, song_part, memory, seconds):
     """The real director.run between BlackHole and Magic while `song_part` plays -> (take, its tap, time at which
     the part started in BlackHole, waveform match)."""
     tap = Receiver(17901, forward=rig.driver.port)
-    saved = {k: getattr(director, k) for k in ("OSC_OUT", "OSC_IN", "DATA", "OUT", "load_library", "remember")}
-    library, remember = saved["load_library"], saved["remember"]
-    director.OSC_OUT, director.DATA, director.OUT = ("127.0.0.1", tap.port), memory, memory
+    saved = {k: getattr(director, k) for k in ("OSC_OUT", "OSC_IN", "DATA")}
+    director.OSC_OUT, director.DATA = ("127.0.0.1", tap.port), memory
     director.OSC_IN = ("127.0.0.1", tap.port + 1)
-    director.load_library = lambda folder=memory: library(folder)
-    director.remember = lambda *a, **k: remember(*a, **dict(k, folder=memory))
     rig.driver.on = False
-    thread = threading.Thread(target=director.run, args=(seconds + 6, False), daemon=True)
+    thread = threading.Thread(target=director.run, args=(seconds + 6, False), kwargs={"library": memory}, daemon=True)
     try:
-        with Playback() as playback:
+        with Playback(rig.audio) as playback:
             thread.start()
             for _ in range(180):                                # until its library is loaded and it sends
                 if tap.messages:
@@ -249,7 +246,7 @@ def directed(rig, song_part, memory, seconds):
 
 def drop_from_files(rig, folder):
     """Cue drop on a real song with the real director; the true drop comes from the kick stem."""
-    for song in songs(rig.audio.music)[:40]:
+    for song in songs(rig.audio.music, stems=True)[:40]:
         drop = kick_drop(song)
         if drop is None or drop < 50 or drop + 20 > duration(song):
             continue

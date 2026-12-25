@@ -2,7 +2,7 @@
 
 Inspected 6 November 2026. This is a research and implementation plan; no running Magic project or saved Blender scene was changed.
 
-Follow-up: a [working fixture exporter and Blender receiver prototype](/Users/abossard/Desktop/projects/mmv-skills/tools/blender_qlc/README.md) now generates the QLC+ definition and a separate compatible scene copy. The original scene and live applications remain unchanged. It provides whole-fixture QLC ownership; the per-group mixed-source dashboard below remains proposed work. Source and scene files continued evolving during the research, so the dated inventory below describes the initial inspection. The generated fixture manifest identifies the exact later source-file hash it used.
+Follow-up: a [working fixture exporter and Blender receiver prototype](../tools/blender_qlc/README.md) now generates the QLC+ definition and a separate compatible scene copy. The original scene and live applications remain unchanged. It provides whole-fixture QLC ownership; the per-group mixed-source dashboard below remains proposed work. Source and scene files continued evolving during the research, so the dated inventory below describes the initial inspection. The generated fixture manifest identifies the exact later source-file hash it used.
 
 **Recommendation:** extend the existing **Synthwave Control** browser page, use `synthwave_planet.blend` as the demo scene, and support Magic, QLC+ and the browser through one shared control bridge. Magic supplies audio analysis, musical direction and optional final video effects. QLC+ can supply cues and faders independently. The browser should expose a small, understandable set of controls and presets, with visible ownership of each control group.
 
@@ -146,7 +146,7 @@ Persist versioned presets to JSON with import/export so the demo is reproducible
 
 The planet's unembedded star map currently resolves to:
 
-`/Users/abossard/Desktop/projects/swift-vj/.claude/worktrees/nostalgic-mayer-2bcf15/Tools/magic-blender-lab/scenes/planet_proto/starmaps/starmap_2020_8k.exr`
+`<lab repository>/Tools/magic-blender-lab/scenes/planet_proto/starmaps/starmap_2020_8k.exr`
 
 It is about 130.5 MB and exists. Both Moon textures also exist but are not packed. The planet includes the NASA star map already; its presence was verified in the saved file, not inferred solely from the newer build script.
 
@@ -200,7 +200,7 @@ Feedback updates the browser's displayed resolved values and owner immediately a
 
 Treat ordinary continuous controls, camera selections and one-shot triggers differently. Do not average camera IDs or replay triggers during reconnect. An optional shared blackout should gate visual intensity/output, with explicit release behavior, rather than setting unrelated controls such as camera and time of day to zero.
 
-Verified for this addition: [official OSC plugin behavior](https://docs.qlcplus.org/v4/plugins/osc), local [OSC packet encoding](/Users/abossard/Desktop/projects/qlcplus/plugins/osc/oscpacketizer.cpp:37), and [change-driven DMX output](/Users/abossard/Desktop/projects/qlcplus/plugins/osc/osccontroller.cpp:241). QLC+ was not launched or reconfigured; no live QLC+ → Blender integration has been tested.
+Verified for this addition: [official OSC plugin behavior](https://docs.qlcplus.org/v4/plugins/osc), local OSC packet encoding (`<QLC+ source>/plugins/osc/oscpacketizer.cpp:37`), and change-driven DMX output (`<QLC+ source>/plugins/osc/osccontroller.cpp:241`). QLC+ was not launched or reconfigured; no live QLC+ → Blender integration has been tested.
 
 For files, keep demo-specific schema, generators, runtime, HTML and presets together under the Blender lab project. Keep reusable MMV skills/tooling in this repository and pin the tooling version used to build a demo. Replace full duplicated runtime text blocks with a small versioned bootstrap that loads sibling Python files; alternatively, embed a generated, hash-checked runtime snapshot as part of a release build. Do not maintain both embedded and external implementations by hand.
 
@@ -234,15 +234,15 @@ Use the current MMV skills' `magicproj.py` and `mmv_verify.py` for project inspe
 
 **Primary references**
 
-- [Lab overview and current controls](/Users/abossard/Desktop/projects/swift-vj/Tools/magic-blender-lab/README.md)
-- [Newer browser UI](/Users/abossard/Desktop/projects/swift-vj/Tools/magic-blender-lab/scenes/synthwave_control.html)
-- [Blender web backend](/Users/abossard/Desktop/projects/swift-vj/Tools/magic-blender-lab/scenes/synthwave_web.py)
-- [Older lab UI](/Users/abossard/Desktop/projects/swift-vj/Tools/magic-blender-lab/index.html)
-- [Magic project generator](/Users/abossard/Desktop/projects/swift-vj/Tools/magic-blender-lab/synthwave_magic.py)
-- [OSC bridge](/Users/abossard/Desktop/projects/swift-vj/Tools/magic-blender-lab/blender_osc_bridge.py)
-- [Synthwave runtime](/Users/abossard/Desktop/projects/swift-vj/Tools/magic-blender-lab/scenes/synthwave_runtime.py)
-- [Planet runtime](/Users/abossard/Desktop/projects/swift-vj/Tools/magic-blender-lab/scenes/planet_proto/planet_runtime.py)
-- [Planet research](/Users/abossard/Desktop/projects/swift-vj/docs/research/synthwave-planet.md)
-- [Latest visual and motion requirements](/Users/abossard/Desktop/projects/swift-vj/docs/research/synthwave-visual-check.md)
-- [MMV control skill](/Users/abossard/Desktop/projects/mmv-skills/mmv-midi-osc-control/SKILL.md)
+- Lab overview and current controls (`<lab repository>/Tools/magic-blender-lab/README.md`)
+- Newer browser UI (`<lab repository>/Tools/magic-blender-lab/scenes/synthwave_control.html`)
+- Blender web backend (`<lab repository>/Tools/magic-blender-lab/scenes/synthwave_web.py`)
+- Older lab UI (`<lab repository>/Tools/magic-blender-lab/index.html`)
+- Magic project generator (`<lab repository>/Tools/magic-blender-lab/synthwave_magic.py`)
+- OSC bridge (`<lab repository>/Tools/magic-blender-lab/blender_osc_bridge.py`)
+- Synthwave runtime (`<lab repository>/Tools/magic-blender-lab/scenes/synthwave_runtime.py`)
+- Planet runtime (`<lab repository>/Tools/magic-blender-lab/scenes/planet_proto/planet_runtime.py`)
+- Planet research (`<lab repository>/docs/research/synthwave-planet.md`)
+- Latest visual and motion requirements (`<lab repository>/docs/research/synthwave-visual-check.md`)
+- [MMV control skill](../mmv-midi-osc-control/SKILL.md)
 - [Official Magic guide](https://magicmusicvisuals.com/downloads/Magic_UsersGuide.html): Globals can receive OSC, and the graphics-output window itself does not contain operator controls. The locally installed MagicBeta guide agrees on those points.

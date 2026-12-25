@@ -174,6 +174,7 @@ def test_learns_a_song_and_cuts_on_its_drop(tmp_path, late):
     assert "drop" in [p for _, p in entry["cue"]["sections"]]
     library[key] = entry
     assert d.remember(library, audio, folder=tmp_path) is None
+    assert d.remember(library, d.at_speed(audio, 1.02), folder=tmp_path) is None
     assert d.load_library(tmp_path)[key]["cue"] == entry["cue"]
     before, cuts, parts = d.Show(), [], set()
     for h, show in d.timeline(audio[int((drop_s + late) * d.SR) if late else 0:], library, LOOKS):
@@ -237,6 +238,103 @@ def test_a_repeated_part_gives_no_wrong_position(repeated, played, sure):
         assert abs(listener.offset - offset) < 0.5
 
 
+def change_tempo(audio, speed, tmp_path):
+    """Faster or slower at the same pitch, as with key lock."""
+    wavfile.write(tmp_path / "in.wav", d.SR, audio.astype(np.float32))
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(tmp_path / "in.wav"), "-af", f"atempo={speed}",
+                    str(tmp_path / "out.wav")], check=True)
+    return d.decode(tmp_path / "out.wav")
+
+
+def listen(library, audio):
+    """(listener, [placed song after each 20 ms])."""
+    listener, placed, block = d.Listener(library), [], d.SR // 50
+    for i in range(0, len(audio), block):
+        listener.feed(audio[i:i + block])
+        placed.append(listener.placed)
+    return listener, placed
+
+
+def song_library(*seeds):
+    """{"x<seed>": entry} of synthetic songs, and their audio."""
+    songs = {f"x{seed}": synthetic_song(seed=seed)[0] for seed in seeds}
+    return {k: {"cue": d.make_cue(a), "print": d.fingerprint(a)} for k, a in songs.items()}, songs
+
+
+@pytest.mark.parametrize("speed, key_lock", [(1.0, False), (1.02, False), (0.98, False), (1.013, False),
+                                             (1.02, True)])
+def test_a_dj_speed_change_keeps_song_and_position(tmp_path, speed, key_lock):
+    library, songs = song_library(1, 2)
+    part = songs["x1"][5 * d.SR:]
+    audio = change_tempo(part, speed, tmp_path) if key_lock else d.resample_poly(part, 1000, round(1000 * speed))
+    listener, _ = listen(library, audio)
+    assert listener.placed == "x1"
+    assert listener.speed == pytest.approx(speed, abs=0.006)
+    assert abs(listener.position - (5 + len(part) / d.SR)) < 0.5
+
+
+@pytest.mark.parametrize("unknown_s, placed", [(4, "x1"), (14, None), (30, None)])
+def test_an_unknown_song_takes_the_known_one_off(unknown_s, placed):
+    library, songs = song_library(1)
+    audio = np.r_[songs["x1"][:30 * d.SR], synthetic_song(seed=7)[0][:unknown_s * d.SR]]
+    assert listen(library, audio)[1][-1] == placed
+
+
+def stored(folder, key, audio, **cue):
+    """One entry of an indexed library with stored words."""
+    cue = {**d.make_cue(audio), "files": {f"/music/{key}.mp3": [0]}, "artist": None, "title": None, **cue}
+    d.save_song(folder, key, cue, *d.fingerprint(audio))
+
+
+@pytest.mark.parametrize("edit, entries", [
+    (lambda a: 0.6 * a, ["tagged"]),                                            # an untagged copy
+    (lambda a: np.r_[a, np.zeros(3 * d.SR)], ["other"]),                        # a longer end
+    (lambda a: np.r_[a[:25 * d.SR], a[45 * d.SR:]], ["other", "tagged"]),       # a radio edit
+    (lambda a: np.r_[synthetic_song(seed=9)[0][:10 * d.SR], a], ["other", "tagged"]),     # a longer intro
+])
+def test_two_files_of_one_song(tmp_path, edit, entries):
+    audio = synthetic_song()[0]
+    stored(tmp_path, "tagged", audio, artist="Band", title="Song", lyrics=[[1.0, "la la"]])
+    stored(tmp_path, "other", edit(audio))
+    d.write_json(v.song_file(tmp_path, "tagged"), {"lines": []})
+    d.compact(tmp_path)
+    library = d.load_library(tmp_path)
+    assert sorted(library) == entries
+    key = next(k for k, e in library.items() if e["cue"]["artist"])
+    cue = library[key]["cue"]
+    assert (cue["artist"], cue["title"], len(cue["lyrics"])) == ("Band", "Song", 1)
+    assert v.song_file(tmp_path, key).exists()                                  # the words move with the entry
+    hit = d.locate(d.index_of(library), *d.fingerprint(audio[5 * d.SR:15 * d.SR]), library)
+    assert hit and hit[0] in entries
+
+
+def test_prepared_lines_replace_only_their_lyric_line():
+    ready = [v.Phrase((v.Word(10.4, 11, "prepared", 1),))]
+    cue = {"lyrics": [(10.0, "same time"), (60.0, "outside of it")]}
+    assert d.stored_lines(cue, ready) == [(10.4, ["prepared"]), (60.0, ["outside", "of", "it"])]
+
+
+@pytest.mark.parametrize("names, found", [
+    (["MacBook Microphone", "BlackHole 2ch"], "BlackHole 2ch"),
+    (["BlackHole 16ch", "BlackHole 2ch"], "BlackHole 2ch"),
+    (["Loopback Audio", "BlackHole 16ch"], "BlackHole 16ch"),
+    (["MacBook Microphone", "Loopback Audio"], "Loopback Audio"),
+    (["MacBook Microphone"], None),                                 # never a microphone
+])
+def test_the_loopback_input_is_found(names, found):
+    assert d.loopback([{"name": n, "max_input_channels": 2} for n in names]) == found
+
+
+@pytest.mark.parametrize("borrowed, safe", [(True, 0), (False, 0)])      # the same with and without the shaders
+def test_the_show_uses_only_looks_that_are_here(monkeypatch, borrowed, safe):
+    monkeypatch.setattr(d.build.os.path, "isfile", lambda path: borrowed or "nowhere" not in path)
+    monkeypatch.setattr(d.build, "SHADER_ROOT", "/nowhere")
+    looks = d.here({0: {"family": "void", "generator": "shaders/G_a.fs", "cost": 2},
+                    1: {"family": "void", "generator": d.build.ROOT_KEY + "b.fs", "cost": 1}})
+    assert (sorted(looks), d.safe_look(looks)) == ([0, 1] if borrowed else [0], safe)
+    assert d.step(d.Show(), d.Heard(0, 0, 120, "groove"), (), looks).decks[0] in looks
+
+
 @pytest.mark.parametrize("agreeing, found", [(17, False), (60, True)])      # of 350: a reversed copy had 17
 def test_a_weak_match_is_not_the_song(agreeing, found):
     rng = np.random.default_rng(1)
@@ -258,28 +356,6 @@ def test_the_light_changes_softly(chapter, press, drop):
     steps = np.abs(np.diff(dims[11:]))
     assert steps.max() < 0.05
     assert dims[-1] == pytest.approx(d.CHAPTERS[show.chapter].energy, abs=0.05)
-
-
-@pytest.mark.parametrize("beats, age, restored, choice", [(1, 0, True, None), (7, 0, True, None), (20, 0, True, None),
-                                                          (7, 3600, False, None), (20, 0, True, "love")])
-def test_a_restarted_director_does_not_cut(tmp_path, beats, age, restored, choice):
-    """beats after a transition to the next chapter started: in its first half, its second half, after it."""
-    show = play(play(d.replace(started(), choice=choice), 4, presses=("forward",)), beats)
-    path = tmp_path / "show.json"
-    d.write_json(path, d.saved_state(show, np.float64(play.beat)))     # the live clock counts in numpy
-    os.utime(path, (time.time() - age,) * 2)
-    again = d.resume(path, LOOKS)
-    assert again.started == restored
-    if not restored:
-        return
-    heard = d.Heard(0, 0.0, 120, "silence")
-    old, new = (d.outputs(s, h, d.DEFAULTS) for s, h in (
-        (show, d.replace(heard, beat=play.beat)), (d.step(again, heard, (), LOOKS), heard)))
-    assert (new["deckA"], new["deckB"], new["xfade"]) == (old["deckA"], old["deckB"], round(old["xfade"]))
-    for name in d.GRADE:
-        assert new[name] == pytest.approx(old[name], abs=0.02)
-    after = d.step(again, heard, (), LOOKS)
-    assert after.feeling.emotion == (choice or "none") and (choice is None or after.change is None)
 
 
 @pytest.mark.parametrize("shift, grid", [(0.0, "mix"), (0.5, "stems")])
@@ -307,7 +383,9 @@ def write_song(path, audio, vocal=None):
 
 
 @pytest.mark.parametrize("stems", [False, True])
-def test_index_prepares_a_folder(tmp_path, capsys, stems):
+def test_index_prepares_a_folder(tmp_path, capsys, monkeypatch, stems):
+    worded = []
+    monkeypatch.setattr(d.vocals, "prepare", lambda folder, songs: worded.append([key for key, *_ in songs]))
     music, data = tmp_path / "music" / "sub", tmp_path / "data"
     music.mkdir(parents=True)
     songs = [synthetic_song(seed=seed)[0] for seed in (1, 2)]
@@ -320,7 +398,7 @@ def test_index_prepares_a_folder(tmp_path, capsys, stems):
     write_song(music / "edit3.wav", np.r_[songs[0][:half], songs[1][half:]])
     heard_live = d.learn_song(songs[1][5 * d.SR:], marks=[30.0], folder=data)[0]
 
-    d.index_folder(music.parent, data, network=False, jobs=2)
+    d.index_folder(music.parent, data, jobs=2)
     library = d.load_library(data)
     cues = [e["cue"] for e in library.values()]
     assert len(library) == 3 and heard_live not in library and sum(len(c["files"]) for c in cues) == 4
@@ -333,8 +411,9 @@ def test_index_prepares_a_folder(tmp_path, capsys, stems):
     hit = d.locate(d.index_of(library), *d.fingerprint(songs[1][10 * d.SR:18 * d.SR]))      # not in the edit
     assert hit[0] == second and abs(hit[1] - 10) < 0.05
 
+    assert sorted(worded[0]) == sorted(library)         # words for every song that may have a voice, by its id
     capsys.readouterr()
-    d.index_folder(music.parent, data, network=False, jobs=2)
+    d.index_folder(music.parent, data, jobs=2)
     assert "4 audio files, 0 to analyse" in capsys.readouterr().out
 
 
@@ -434,14 +513,16 @@ def test_a_bad_phrase_does_not_blank_the_text():
     assert words.tick(v.ShowState(), 1.0, 120, 0.0, DT) == (1.0, 2) and stub.said == []
 
 
-@pytest.mark.parametrize("broken_words", [False, True])
-def test_the_director_runs_on(tmp_path, monkeypatch, broken_words):
-    """The audio input stops after 1 s and the words fail: the input is opened again, the buttons still work
-    and the director does not stop."""
+@pytest.mark.parametrize("broken_words, device_at_start", [(False, True), (True, True), (False, False)])
+def test_the_director_runs_on(tmp_path, monkeypatch, broken_words, device_at_start):
+    """A default run. The audio input is not there or stops after 1 s, and the words fail: the input is opened
+    again, the buttons still work and the director does not stop. No song is read or kept."""
     opened, sent, started = [], [], time.time()
 
     class Stream:
         def __init__(self, callback, **_):
+            if not device_at_start and len(opened) == 1:
+                raise OSError("no such device")
             self.callback = callback
 
         def start(self):
@@ -459,6 +540,9 @@ def test_the_director_runs_on(tmp_path, monkeypatch, broken_words):
     class Pad:
         inp, faders, pressed = None, dict(d.DEFAULTS), False
 
+        def __init__(self, learned):
+            assert learned is None
+
         def read(self):
             if self.pressed or time.time() - started < 3:
                 return []
@@ -473,27 +557,44 @@ def test_the_director_runs_on(tmp_path, monkeypatch, broken_words):
         stub.poll = lambda: {}["a wrong value"]
         return d.Words(stub, v.Curator(log_file=None), stub)
 
+    def never(*args, **kwargs):
+        raise AssertionError("a default run touched the library or the network")
+
     sink = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sink.bind(("127.0.0.1", 0))
+    device = {"name": d.DEVICE, "max_input_channels": 2, "default_samplerate": 48000}
     monkeypatch.setitem(sys.modules, "sounddevice", types.SimpleNamespace(
-        query_devices=lambda *a: {"default_samplerate": 48000}, _terminate=lambda: None, _initialize=lambda: None,
+        query_devices=lambda *a: device if a else [device], _terminate=lambda: None, _initialize=lambda: None,
         InputStream=lambda **k: opened.append(1) or Stream(**k)))
     for name, value in {"Controller": Pad, "open_words": lambda *a: broken() if broken_words else None,
-                        "load_library": lambda: {}, "OUT": tmp_path, "DATA": tmp_path, "REOPEN_S": 1,
+                        "load_library": never, "remember": never, "Names": never, "DATA": tmp_path, "REOPEN_S": 1,
                         "OSC_OUT": sink.getsockname(), "OSC_IN": ("127.0.0.1", 0),
                         "osc": lambda address, value: sent.append((address, value)) or b""}.items():
         monkeypatch.setattr(d, name, value)
-    d.run(seconds=4.5, network=False)
-    assert len(opened) > 1
+    d.run(seconds=4.5)
+    assert len(opened) > 1 and not list(tmp_path.iterdir())
     assert max(value for address, value in sent if address == "/vj/black") > 0.5
     assert {value for address, value in sent if address == "/vj/words"} == {0.0 if broken_words else 1.0}
+
+
+@pytest.mark.parametrize("small, models", [(False, (v.ACTIVE, v.VERIFY)), (True, v.SMALL)])
+def test_the_words_of_a_default_run_stay_local(monkeypatch, small, models):
+    made = []
+    monkeypatch.setattr(v, "Vocals", lambda *args, **kwargs: made.append((args, kwargs)) or Stub())
+    monkeypatch.setitem(sys.modules, "words", types.SimpleNamespace(Screen=lambda size: Stub()))
+    monkeypatch.setitem(sys.modules, "sounddevice", types.SimpleNamespace(query_devices=lambda: []))
+    d.run(dry_run=True, small_models=small)
+    assert not made                                      # a dry run opens nothing
+    d.open_words(False, (320, 180), None, models, v.LANGUAGE)
+    assert made == [(models, {"language": "auto", "online": False, "library": None})]
 
 
 def test_the_midi_mix_can_be_plugged_in_again(monkeypatch):
     there, opened = [], []
     port = lambda name: opened.append(name) or types.SimpleNamespace(iter_pending=lambda: (), close=lambda: None,
                                                                     send=lambda message: None)
-    monkeypatch.setitem(sys.modules, "mido", types.SimpleNamespace(get_input_names=lambda: list(there),
+    names_of = lambda: [f"{name} 1" for name in there]           # a second unit gets a number
+    monkeypatch.setitem(sys.modules, "mido", types.SimpleNamespace(get_input_names=names_of, get_output_names=names_of,
                                                                   open_input=port, open_output=port))
     pad, connected = d.Controller(), []
     for names in ([], [d.CONTROLLER], [d.CONTROLLER], [], [d.CONTROLLER]):
@@ -672,18 +773,16 @@ def test_wrong_emotion_settings_keep_the_old_ones(tmp_path, change, loads):
 
 @pytest.fixture(scope="module")
 def local_songs():
-    try:
-        songs = d.score_songs(12)
-    except OSError:
-        songs = []
+    folder = os.environ.get("VJ_TEST_MUSIC")
+    songs = d.audio_files(folder) if folder else []
     if len(songs) < 12:
-        pytest.skip("needs a local VirtualDJ library")
-    return [d.decode(path, 120) for path, _, _ in songs]
+        pytest.skip("set VJ_TEST_MUSIC to a folder with 12 songs or more")
+    return [d.decode(path, 120) for path in random.Random(1).sample(songs, 12)]
 
 
 def test_fingerprint_finds_song_and_position(local_songs):
     known, unknown = local_songs[:8], local_songs[8:]
-    periods = [period for _, period, _ in d.score_songs(12)]
+    periods = [60 / d.make_cue(a)["bpm"] for a in known]
     index = d.build_index({i: d.fingerprint(a) for i, a in enumerate(known)})
     rng = random.Random(2)
     found, errors, wrong = 0, [], 0

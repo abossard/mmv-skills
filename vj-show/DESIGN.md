@@ -1,13 +1,45 @@
 # VJ show: design
 
+## Zero config, stateless (user decision, the default way to run)
+- One command from a fresh clone starts the show, `vj-show/show`: it installs what is missing, checks (`setup.sh ensure`), builds, opens Magic, restarts its audio and runs the director. Nothing to edit, nothing to prepare. One thing stays by hand: the Multi-Output Device that sends the sound of the Mac to BlackHole.
+- The only input is the audio stream. Loopback input and MIDI Mix are found automatically. Without a MIDI Mix the show runs by itself.
+- Stateless: a default run depends on nothing that an earlier run wrote (installed packages and models aside). No library, no learned state, no resume.
+- No network by default (assumed: privacy and no hidden dependency). The first install needs it.
+- Alternatives are explicit options of the command:
+
+| Option | Effect |
+|---|---|
+| `--library` | keeps the songs it hears and knows the indexed ones (`data/`) |
+| `--online` | song names and lyrics from the network |
+| `--small-models` | words from the CPU models |
+| `--language CODE` | fixed language; default: detected |
+| `--midi-map FILE` | the map that `director.py learn` made |
+| `--size WxH` | render size |
+| `--dry-run` | install, check, build; say what was found; Magic is not opened |
+
+A second machine is not built yet.
+
+## Priority (user decision)
+1. **The audio stream alone.** Any song, any source, never heard before, empty library. Beat, song parts, changes, colours, emotion and words work from this. This is the normal case and it gets the quality work first.
+2. **A match in the library (about 1000 songs).** A bonus on top: exact position, known drops, stored words. If the match is lost or unsure, the show goes on as in case 1, with no cut.
+
 ## Parts
-- **Magic** draws the picture and reacts to sound. It reads kick, snare, hat, bass and level from BlackHole itself, so light follows sound with no detour.
-- **director.py** (the one helper script) listens to BlackHole, recognizes songs, follows beats and song parts, reads the MIDI Mix, and sends decisions to Magic as OSC.
+- **Magic** draws the picture and reacts to sound. It reads kick, snare, hat, bass and level from BlackHole itself, so light follows sound with no detour. A hit rises over 30 ms, so that one frame cannot make a jump.
+- **director.py** (the one helper script) listens to the loopback input (BlackHole 2ch first, the device that Magic hears), follows beats and song parts, reads the MIDI Mix, and sends decisions to Magic as OSC. With a library it also recognizes songs.
 - **vocals.py** (module of the director) transcribes the voice and decides which words can show. **words.py** (module) draws them into the Syphon stream `VJ Words`. See `docs/words.md`.
 - If the director stops, Magic holds the current look, keeps reacting to sound and never cuts.
-- A director that starts again within 10 minutes starts from `out/show.json`: the same looks and colours.
+- A director that starts again picks new looks: nothing is resumed.
+- The director shows only the looks whose shaders are on the machine. SAFE is one of our own shaders, the same look on every machine.
 - If BlackHole gives no audio, the director continues with silence and opens the input again. It also connects the MIDI Mix again after a new plug-in.
 - No part depends on a music player or a screen. Audio comes from BlackHole only. Render size is a build option.
+
+## One or two machines (user decision)
+For now everything runs on one Mac. Do not build the two-machine case yet.
+Normally one Mac runs everything. Magic may run on a dedicated machine. Then:
+- Director and models stay on the listening Mac. Magic is reached by a host setting (default: this machine). No other code differs between one and two machines.
+- Syphon works only inside one machine. So the word drawing (`words.py`) runs next to Magic and gets the text items from the director over the network.
+- Magic needs its own audio input with the same music.
+- Build, open and audio restart run on the Magic machine.
 
 ## Folder
 | Path | Content |
@@ -15,6 +47,7 @@
 | `shaders/` | own ISF shaders: `G_*.fs` generator, `M_*.fs` mask, `F_*.fs` modifier, `S_*.fs` show chain (transition, grade, safety) |
 | `looks.json` | the looks: family, generator, mask, modifier, chapters, cost, author, licence |
 | `build.py` | builds `out/Show.magic` from `looks.json` |
+| `VJ_SHADER_ROOT` | environment variable: the folder of the borrowed shaders, which are not in this repository. Default: `synesthesia-visuals/magic` next to the repository. A look without its file is skipped, and its number shows another look |
 | `director.py` | runtime helper |
 | `palettes.json` | two colour pairs for each chapter. The director reads it again when you save it |
 | `words.json` | rules and typography of the words |
@@ -95,17 +128,19 @@ Tests: `test_build.py` (strobes) and `test_safety.py` (the emotion looks with al
 Magic → director (port 8001): `/vj/fps` · `/vj/level`.
 
 ## Music
-1. Unknown song: live beat and song-part detection. Only soft changes.
-2. The director records features and a fingerprint of what it hears. After the song ends it makes a cue file.
+1. Unknown song: live beat and song-part detection. Only soft changes. This is every song without `--library`.
+2. With `--library`, the director records features and a fingerprint of what it hears. After the song ends it makes a cue file.
 3. Next time the fingerprint gives song and position. The cue file drives the show.
 4. The operator marks a drop by ear with one button. Marks are saved in the cue file.
-5. A position in a known song counts only when it is sure. Repeated parts put the same sound at several places. The director keeps the places of the last 30 pieces of 4 s. The position is sure when one place is in at least 3 more pieces than each other place. Until then, the song is as an unknown song: no cue cut, no dark before a drop, no stored words. A jump that 3 new pieces confirm replaces the old position.
+5. A position in a known song counts only when it is sure. Repeated parts put the same sound at several places. The director keeps the places of the last 30 pieces of 4 s. The position is sure when one place is in at least 3 more pieces than each other place. Until then, the song is as an unknown song: no cue cut, no dark before a drop, no stored words. A jump that 3 new pieces confirm replaces the old position. After 3 failed lookups in a row, or 3 pieces that fit nowhere, the position is not sure.
+7. A DJ speed change up to 4 %: while the position is not sure, the director also looks up the sound at other speeds (pitch fader). The successive positions give the tempo (also with key lock).
+8. Two files of one recording become one entry. Two edits stay two entries and do not count against each other. Tags and lyrics are merged field by field.
 6. `index` uses the beat grid of the whole mix. It uses the grid of the kick and hihat stems only when that grid fits the kick stem clearly better (105 VirtualDJ grids: mean F 0.968, stems only 0.951, mix only 0.966).
 
 ## Emotions
 A wrong emotion is worse than none.
 
-- The emotion comes from the lyrics of a known song. `emotion.py --prepare` makes the scores before the show. Weak or divided evidence, no lyrics or no scores give no emotion. Joy at a drop is euphoria.
+- The emotion comes from the lyrics of a known song (`--library`). Without it, only the operator chooses an emotion. `emotion.py --prepare` makes the scores before the show. Weak or divided evidence, no lyrics or no scores give no emotion. Joy at a drop is euphoria.
 - The director decides again at each section of the song. In HOLD, SAFE and MANUAL, the emotion does not change by itself.
 - The operator can choose an emotion, choose no emotion, or go back to automatic.
 - With an emotion, the show plays only the `field` looks of that emotion, on a ground that the look allows.
@@ -133,13 +168,34 @@ MIDI Mix (factory map):
 When the page is closed, the Solo lights show the chapter.
 
 ## Words
+**User decision: a long delay of the words is heavy.** Do not wait for the end of a long phrase. Measured: the model needs 1.2 to 2.6 s after a phrase ends, so long phrases made the first word about 10 s late. Show words as soon as they are safe.
+
+**User decision: word quality comes before performance.** Large models are allowed and run on the machine of the director. First find the best word quality. Cut for performance only after that. Report the cost of each model.
+
+Where words come from:
+1. **Song not recognized:** live transcription (Whisper). A word shows only with proof: lyrics or a second transcriber agree.
+2. **Song recognized by fingerprint, position sure:** the stored words of that song, at their stored times, while a voice is heard. No live confirmation.
+3. `index` makes the stored words ahead of time, for every song with a voice: transcription of the voice, checked by a second model, and timed lyrics when found. Only proven words are stored.
+4. Stored words are found only through the fingerprint identity of the song. Never by file name.
+
+Models: on Apple Silicon `gpu-turbo` (whisper large-v3-turbo) checked by `cpu-small`; elsewhere and with `--small-models`, `cpu-small` checked by `cpu-base`. The language is detected: a fixed language translates other songs, and two models can agree on words that nobody sang.
+
+Measured (9 excerpts of 90 s of songs with timed lyrics, mix only, M1 Max with other load):
+
+| | small | large |
+|---|---|---|
+| heard words that are in the lyrics | 50 % | 71 % |
+| words shown | 1 | 29 |
+| shown words that are right | 1 of 1 | 27 of 29 (93 %) |
+
+93 % is under the 98 % of verification gate 14.
+
+Rules:
 - With an emotion, hero and line texts use the word modes of the emotion.
 - A wrong word is the worst failure. No word is better.
-- A word shows only if the director heard it, and lyrics or a second transcriber agree.
-- A song position alone never shows a word. In a known song, the words of the stored line (prepared words, else lyric lines) show only as far as they were heard at that position, three or more in a row. If a stored line is at that position and does not confirm the heard words, no word shows.
-- Words come some seconds after the voice. A quiet voice gives dimmer words.
+- A quiet voice gives dimmer words.
 - MIDI Mix: HIDE WORD, MORE WORDS, FEWER WORDS.
-- Online lookup of the song name and lyrics is optional. `--no-network` stops it. Words then operate offline.
+- Online lookup of the song name and lyrics only with `--online`.
 
 ## Change grammar
 | Event | Change |

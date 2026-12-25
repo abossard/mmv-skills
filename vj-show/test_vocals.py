@@ -95,6 +95,27 @@ class Policy(unittest.TestCase):
                 self.assertEqual(curator.consider(SURE).text, "fall in your arms")
 
 
+class Library(unittest.TestCase):
+    def test_stored_words_belong_to_the_song_not_to_the_file_name(self):
+        def words_of(path, stem, lyrics):
+            word = {"proof": "lyrics", "level_db": 0, "words": [[1.0, 2.0, path.parent.name]]}
+            return {"lines": [word]}
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(v, "Preparer", lambda: words_of):
+            songs = [(key, Path(folder) / key / "01 Intro.mp3", None, []) for key in ("aa", "bb")]
+            v.prepare(Path(folder), songs)
+            self.assertEqual([v.prepared(Path(folder), key)[0].words[0].text for key in ("aa", "bb")],
+                             ["aa", "bb"])
+            self.assertEqual(v.prepared(Path(folder), "cc"), [])
+
+    def test_without_a_library_and_online_nothing_is_read_or_sent(self):
+        with mock.patch.object(v, "_get_json", side_effect=AssertionError("sent")):
+            finder = v.Finder()
+            finder.hint("Artist", "Title")
+            finder.add(list(heard("fall in your arms tonight")))
+        self.assertEqual((finder.known, finder.index, finder.online), ({}, None, False))
+
+
 class Live(unittest.TestCase):
     """The threads and the child process, without models and network."""
 
@@ -130,8 +151,8 @@ class Live(unittest.TestCase):
                 phrases.put((start, None, 1.0, v.RATE))
             with self.subTest(name), mock.patch.object(v, "Pipeline", Pipeline), \
                     mock.patch.object(v, "Finder", mock.MagicMock()), mock.patch("builtins.print") as printed:
-                thread = threading.Thread(target=v._transcribe, args=(phrases, queue.Queue(), events, [name], "en", False),
-                                          daemon=True)
+                args = (phrases, queue.Queue(), events, [name], v.VERIFY, "en", False, None)
+                thread = threading.Thread(target=v._transcribe, args=args, daemon=True)
                 thread.start()
                 self.assertEqual([events.get(timeout=5) for _ in events_left], events_left)
                 thread.join(0.5)

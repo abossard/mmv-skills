@@ -3,6 +3,7 @@
 One command runs the show the way the operator does: `python3 vj-show/verify.py`. It opens `out/Show.magic` in Magic, uses the live audio on BlackHole, drives the show and reads the real Syphon output.
 
 ## Rules
+- The normal case is a song the show has never heard, with an empty library. Gates 3, 5, 6, 8 and 14 are run and reported for this case first, then with a library match.
 - A result counts only if Magic receives audio during the test. Gate 1 runs first. If it fails, every later gate is **not proven**.
 - The builder does not write its own acceptance test.
 - Each gate is shown to fail when the thing is broken (negative control). A gate that cannot fail proves nothing.

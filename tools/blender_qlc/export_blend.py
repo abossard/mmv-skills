@@ -63,7 +63,7 @@ def export(args):
     manifest = destination / "fixture.json"
     previous = json.loads(manifest.read_text()) if manifest.exists() else None
     contract = fixture.build_contract(props, cameras, args.model, previous)
-    contract["source"] = dict(blend=str(source), sha256=source_hash, scene=bpy.context.scene.name,
+    contract["source"] = dict(blend=source.name, sha256=source_hash, scene=bpy.context.scene.name,
         scripts={t.name: hashlib.sha256(t.as_string().encode()).hexdigest() for t in bpy.data.texts if t.use_module})
     body = json.dumps(contract, indent=2) + "\n"
     manifest.write_text(body)

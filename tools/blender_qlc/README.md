@@ -2,7 +2,7 @@
 
 This prototype exports the scene's public `vj_*` control interface into a QLC+ `.qxf`, a versioned JSON contract and a channel table. It can also create a separate `.blend` with the contract and an OSC receiver embedded. The source `.blend` is never saved.
 
-The first generated example is [Blender Planet](/Users/abossard/Desktop/projects/mmv-skills/examples/blender-qlc/Blender-Planet.qxf): 32 controls plus a QLC ownership channel, with cameras 0–10. It was exported from the saved planet scene on 6 November 2026. This is a fixture definition, not a generated QLC+ Virtual Console page or a configured workspace.
+The first generated example is [Blender Planet](../../examples/blender-qlc/Blender-Planet.qxf): 32 controls plus a QLC ownership channel, with cameras 0–10. It was exported from the saved planet scene on 6 November 2026. This is a fixture definition, not a generated QLC+ Virtual Console page or a configured workspace.
 
 **What defines the interface**
 
@@ -12,15 +12,15 @@ The exporter reads numeric `vj_*` scene properties and their UI min/max/default 
 
 All controls are currently 8-bit. A continuous value maps linearly from DMX 0–255 into its scene range. Camera IDs are exact DMX bytes: value 10 selects `CAM_10`; unused values do nothing. Brightness uses QLC's Intensity channel group; other controls use Effect, and ownership uses Maintenance. This lets QLC treat ordinary scene controls as LTP rather than dimmers. See [QLC channel semantics](https://docs.qlcplus.org/v4/fixture-definition-editor/channels).
 
-**Export**
+**Export** (commands run in the repository folder)
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender \
   --background --factory-startup --disable-autoexec --python-exit-code 1 \
-  --python /Users/abossard/Desktop/projects/mmv-skills/tools/blender_qlc/export_blend.py -- \
-  /Users/abossard/Desktop/projects/swift-vj/Tools/magic-blender-lab/scenes/synthwave_planet.blend \
-  --output /Users/abossard/Desktop/projects/mmv-skills/examples/blender-qlc \
-  --scene-copy /Users/abossard/Desktop/projects/mmv-skills/examples/blender-qlc/Synthwave-Planet-QLC.blend
+  --python tools/blender_qlc/export_blend.py -- \
+  <scene folder>/synthwave_planet.blend \
+  --output examples/blender-qlc \
+  --scene-copy examples/blender-qlc/Synthwave-Planet-QLC.blend
 ```
 
 Outputs are `Blender-Planet.qxf`, `fixture.json`, `channels.md`, and the optional scene copy. Keep the existing `fixture.json` when re-exporting: its channel slots remain fixed, new controls append, and removed controls retain inactive slots. Range/type changes and camera remapping require a new output directory/profile. A changed contract increments the fixture model revision, so an existing QLC+ show must deliberately adopt the new model. This does not hot-update a fixture already patched in QLC+.
@@ -34,7 +34,7 @@ The visual runtime's sibling-file imports are made absolute in the generated cop
 1. Open the generated `Synthwave-Planet-QLC.blend` in Blender with its trusted Python scripts allowed. Use one active copy of this scene runtime: its existing web server and Magic bridge use fixed ports 9210 and 9201. The added QLC receiver uses **127.0.0.1:9212**.
 2. Open/import `Blender-Planet.qxf` with QLC+'s Fixture Definition Editor and save it to the user fixture library. Add manufacturer **Blender**, model **Synthwave Planet r1**, mode **Full 33ch**, universe **1**, start address **1**. If re-exported, use the revision/mode in the generated file.
 3. Patch that QLC+ universe to **OSC output**, destination **127.0.0.1**, port **9212**. This is ordinary QLC+ DMX-over-OSC; the receiver maps `/0/dmx/0` onward. An input profile alone does not configure fixture output.
-4. Set channel **1 (QLC Control)** to **255** to take control. Channel 2 is brightness (128 is about normal brightness), channel 3 selects camera by exact byte 0–10, channel 5 is time of day, and channel 6 is fog. The complete mapping is in [channels.md](/Users/abossard/Desktop/projects/mmv-skills/examples/blender-qlc/channels.md).
+4. Set channel **1 (QLC Control)** to **255** to take control. Channel 2 is brightness (128 is about normal brightness), channel 3 selects camera by exact byte 0–10, channel 5 is time of day, and channel 6 is fog. The complete mapping is in [channels.md](../../examples/blender-qlc/channels.md).
 5. Trigger channels use 0–127 for idle/rearm and 128–255 to fire. After connecting, explicitly send an idle value such as **1**, then **255**, then **1**. QLC suppresses unchanged initial zeros, so a nonzero idle value ensures a baseline reaches the receiver. A trigger received high before rearming is ignored. Pulses release automatically after at least 150 ms and a frame change, or after 500 ms if playback is stopped.
 6. Set channel 1 to **0** to release control. The browser's automatically exposed `qlc_control` property can also be set to 0. After browser release, QLC must transition its gate low then high to reclaim control; repeating high packets cannot steal it back.
 
@@ -53,9 +53,9 @@ The receiver accepts normalized OSC floats and bounded OSC bundles. It has no ne
 **Verification**
 
 ```sh
-python3 -B -m unittest discover -s /Users/abossard/Desktop/projects/mmv-skills/tools/blender_qlc -p 'test_*.py' -v
-xmllint --noout --schema /Users/abossard/Desktop/projects/qlcplus/resources/schemas/fixture.xsd /Users/abossard/Desktop/projects/mmv-skills/examples/blender-qlc/Blender-Planet.qxf
-/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python /Users/abossard/Desktop/projects/mmv-skills/tools/blender_qlc/smoke_blender.py -- /Users/abossard/Desktop/projects/mmv-skills/examples/blender-qlc/Synthwave-Planet-QLC.blend
+python3 -B -m unittest discover -s tools/blender_qlc -p 'test_*.py' -v
+xmllint --noout --schema <QLC+ source>/resources/schemas/fixture.xsd examples/blender-qlc/Blender-Planet.qxf
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python tools/blender_qlc/smoke_blender.py -- ../../examples/blender-qlc/Synthwave-Planet-QLC.blend
 ```
 
 Eight unit tests cover channel stability, removed slots, range compatibility, camera inventory, XML/defaults and malformed OSC. The Blender smoke check loads the generated copy with scene scripts disabled, starts the actual embedded OSC bridge and receiver on ephemeral ports, then sends real UDP packets. It checks gate ownership, competing writes, camera 10, reserved values, trigger lifecycle and release/resync. No scene is saved by the test, and QLC+ itself is not launched or configured. Shader appearance, graphical startup and QLC+ UI import still need a live check.

@@ -14,7 +14,9 @@ pywhispercpp>=1.5
 huggingface_hub>=1.0
 tokenizers>=0.20,<1
 pytest>=8
-mlx-whisper>=0.4.3
-# the package feed does not serve the 0.33 wheels (404)
-mlx<0.33
-mlx-metal<0.33
+# the Metal GPU models: Apple Silicon only; elsewhere the words use the CPU models
+mlx-whisper>=0.4.3; platform_machine == 'arm64'
+# a package feed lists these newer wheels but does not serve them (404): mlx 0.33, glcontext 3.3
+glcontext<3.3
+mlx<0.33; platform_machine == 'arm64'
+mlx-metal<0.33; platform_machine == 'arm64'

@@ -13,12 +13,12 @@
 | Build the flash analyzer (one time) | `python3 vj-show/verify.py --build-iris` |
 
 Before you start:
-- Music plays, and `BlackHole 2ch` receives it.
+- Music plays, and `BlackHole 2ch` receives it. With `--music`, gates 6 and 9 need silence instead: they play their own songs.
 - Magic can be open. The harness replaces its project.
 - The terminal has permission for Accessibility, Automation and Microphone.
 - The build of the flash analyzer needs `cmake`, `ninja` and the Homebrew `ffmpeg`.
 
-Gates 9 and 14 need `--music`. The songs in that folder must have a `.vdjstems` file next to them. The harness only reads them. It plays songs for gates 6 and 9. During that time it holds `.work/playback.lock` and pauses Spotify.
+Gates 9 and 14 need `--music`. Gate 9 takes any audio file. The real song of gate 6 and the reference words of gate 14 need a `.vdjstems` file next to the song. The harness only reads them. It plays songs for gates 6 and 9. During that time it holds `.work/playback.lock`. It does not control a music player: if `BlackHole 2ch` has sound at that moment, the gate is NOT PROVEN.
 
 A run in Magic with approximately 50 looks takes approximately one hour.
 

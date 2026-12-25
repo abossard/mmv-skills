@@ -183,19 +183,18 @@ def watch(syphon, seconds, each=None, keep=False):
     return Take(t0, seen, keep)
 
 
-def spotify(verb):
-    if Path("/Applications/Spotify.app").exists():
-        subprocess.run(["osascript", "-e", f'if application "Spotify" is running then tell application "Spotify" to {verb}'],
-                       capture_output=True)
-
-
 class Playback:
     """Plays files with afplay on the default output, which feeds BlackHole. Holds .work/playback.lock so that no
-    other worker plays meanwhile, pauses Spotify, and lets it play again at the end."""
+    other worker plays meanwhile. It controls no music player: with sound on BlackHole it does not start."""
 
     LOCK = REPO / ".work" / "playback.lock"
 
+    def __init__(self, audio):
+        self.audio = audio
+
     def __enter__(self):
+        if np.sqrt(np.mean(self.audio.last(2) ** 2)) >= 0.001:
+            raise RuntimeError("sound plays on BlackHole: stop the music, then run again")
         self.LOCK.parent.mkdir(exist_ok=True)
         end = time.time() + 1200
         while True:
@@ -208,8 +207,6 @@ class Playback:
                     raise RuntimeError("another worker holds %s" % self.LOCK)
                 time.sleep(5)
         self.processes = []
-        spotify("pause")
-        time.sleep(1)
         return self
 
     def start(self, path):
@@ -230,5 +227,4 @@ class Playback:
         for process in self.processes:
             if process.poll() is None:
                 process.kill()
-        spotify("play")
         self.LOCK.unlink(missing_ok=True)

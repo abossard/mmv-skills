@@ -64,13 +64,12 @@ def gate11(folder, audio):
     """Injected MIDI drives every control."""
     name, port = "verify-midi", 17801
     led_in, keys_out = mido.open_input(name, virtual=True), mido.open_output(name, virtual=True)
-    saved = {(director, k): getattr(director, k) for k in ("CONTROLLER", "OSC_OUT", "OSC_IN", "DATA", "OUT", "remember")}
+    saved = {(director, k): getattr(director, k) for k in ("CONTROLLER", "OSC_OUT", "OSC_IN", "DATA")}
     saved.update({(vocals, "Vocals"): vocals.Vocals, (words, "Sender"): words.Sender})
     director.CONTROLLER, director.OSC_OUT, director.OSC_IN = name, ("127.0.0.1", port), ("127.0.0.1", port + 1)
-    director.DATA = director.OUT = folder / "gate11"
-    director.remember = lambda *a, **k: None                      # this run must not add to the show's memory
+    director.DATA = folder / "gate11"
     singer = Singer()
-    vocals.Vocals, words.Sender = lambda online: singer, Unseen
+    vocals.Vocals, words.Sender = lambda *a, **k: singer, Unseen
     log = director.DATA / "words-decisions.jsonl"
     cc, keys = director.midi_map()
     fader = {v: k for k, v in cc.items()}
