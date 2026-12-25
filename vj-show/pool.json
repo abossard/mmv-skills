@@ -1,0 +1,1610 @@
+{
+ "items": [
+  {
+   "name": "BetterBitWheel",
+   "role": "generator",
+   "family": "void",
+   "tier": "keep",
+   "path": "/Users/abossard/Desktop/projects/synesthesia-visuals/magic/Layers/BetterBitWheel.fs",
+   "author": "by mojovideotech",
+   "licence": "CC BY-NC-SA (non-commercial)",
+   "commercial": false,
+   "gpu_ms": 0.24,
+   "inputs": [
+    "scale",
+    "rate",
+    "seed1",
+    "seed2",
+    "seed3",
+    "loops",
+    "thickness",
+    "density",
+    "fade"
+   ],
+   "map": {
+    "density": "Energy: 0.3 to 0.7",
+    "thickness": "Bass: 0.5 to 0.8",
+    "scale": "ParamA: 1.0 to 2.5",
+    "fade": "ParamB"
+   },
+   "note": "Thin dim arcs. Do not move rate (phase jumps)."
+  },
+  {
+   "name": "IM-PlatonicSolidsFinal",
+   "role": "generator",
+   "family": "void",
+   "tier": "keep",
+   "path": "/Users/abossard/Desktop/projects/synesthesia-visuals/magic/ISF-bareimage/Release.1/IM-PlatonicSolidsFinal.fs",
+   "author": "Converted to ISF 2.0 by dot2dot, adapted for persistent buffer usage by dot2dot, original code by @mrange",
+   "licence": "CC BY-NC-SA (non-commercial)",
+   "commercial": false,
+   "gpu_ms": 3.05,
+   "inputs": [
+    "rotationX",
+    "rotationY",
+    "rotationZ",
+    "innerSphere",
+    "polyZoom",
+    "smoothingFactor"
+   ],
+   "map": {
+    "rotationY": "Energy: 0 to 0.4",
+    "innerSphere": "Bass: 0.8 to 1.3",
+    "polyZoom": "ParamA: 1.5 to 3"
+   }
+  },
+  {
+   "name": "IM-Fold-V3-Final",
+   "role": "generator",
+   "family": "grid",
+   "tier": "keep",
+   "path": "/Users/abossard/Desktop/projects/synesthesia-visuals/magic/ISF-bareimage/Release.5/IM-Fold-V3-Final.fs",
+   "author": "ShaderToy Version by @dot2dot(bareimage). ISF 2.0 conversion with parameter smoothing by @dot2dot.",
+   "licence": "MIT",
+   "commercial": true,
+   "gpu_ms": 4.23,
+   "inputs": [
+    "speed",
+    "colorAnimSpeed",
+    "palette",
+    "iterations",
+    "fractalScale",
+    "fractalOffset",
+    "rotSpeedX",
+    "rotSpeedY",
+    "rotSpeedZ",
+    "haloSoftness",
+    "haloStrength",
+    "ambientStrength",
+    "colorBrightness",
+    "patternScale",
+    "patternComplexity",
+    "transitionSpeed"
+   ],
+   "map": {
+    "speed": "Energy: 0.4 to 2",
+    "fractalScale": "ParamA: 2.2 to 2.8",
+    "fractalOffset": "Tension: 1.0 to 1.2",
+    "rotSpeedY": "Energy: 0.2 to 1"
+   },
+   "note": "Block architecture in black."
+  },
+  {
+   "name": "IM-XOR-Circle-Advance",
+   "role": "generator",
+   "family": "tunnel",
+   "tier": "keep",
+   "path": "/Users/abossard/Desktop/projects/synesthesia-visuals/magic/ISF-bareimage/Release.1/IM-XOR-Circle-Advance.fs",
+   "author": "Original by @XorDev, converted to ISF 2.0 with enhancements by dot2dot",
+   "licence": "CC BY-NC-SA (non-commercial)",
+   "commercial": false,
+   "gpu_ms": 1.52,
+   "inputs": [
+    "speed",
+    "intensity",
+    "iterations",
+    "discSize",
+    "rotationX",
+    "rotationY",
+    "rotationZ",
+    "colorShift",
+    "transitionSpeed"
+   ],
+   "map": {
+    "speed": "Energy: 0.5 to 2",
+    "intensity": "Bass: 0.15 to 0.35",
+    "discSize": "ParamA: 1 to 4",
+    "rotationX": "ParamB: -0.6 to 0.6"
+   }
+  },
+  {
+   "name": "IM-RayLab",
+   "role": "generator",
+   "family": "tunnel",
+   "tier": "keep",
+   "path": "/Users/abossard/Desktop/projects/synesthesia-visuals/magic/ISF-bareimage/Release.2/IM-RayLab.fs",
+   "author": "ISF 2.0 version by @dot2dot (bareimage), Original code by @zguerrero",
+   "licence": "CC BY-NC-SA (non-commercial)",
+   "commercial": false,
+   "gpu_ms": 4.49,
+   "inputs": [
+    "speed",
+    "pistonSpeed",
+    "radialBlurIntensity",
+    "tunnelScale",
+    "curvAmount",
+    "reflAmount",
+    "transitionSpeed",
+    "mainLightColor",
+    "lightIntensity"
+   ],
+   "map": {
+    "speed": "Energy: 1 to 6",
+    "pistonSpeed": "Bass: 0 to 3",
+    "radialBlurIntensity": "Drop: 0.01 to 0.05",
+    "lightIntensity": "Kick: 1 to 1.8"
+   }
+  },
+  {
+   "name": "IM-RayTunnel-Metal",
+   "role": "generator",
+   "family": "tunnel",
+   "tier": "keep",
+   "path": "/Users/abossard/Desktop/projects/synesthesia-visuals/magic/ISF-bareimage/Release.2/IM-RayTunnel-Metal.fs",
+   "author": "Original by @zguerrero, ISF 2.0 adaptation, Metal Conversion, Buffer Implementation by @dot2dot (@bareimage)",
+   "licence": "CC BY-NC-SA (non-commercial)",
+   "commercial": false,
+   "gpu_ms": 5.3,
+   "inputs": [
+    "speed",
+    "pistonSpeed",
+    "radialBlurIntensity",
+    "tunnelScale",
+    "curvAmount",
+    "reflAmount",
+    "transitionSpeed",
+    "mainLightColor",
+    "lightIntensity"
+   ],
+   "map": {
+    "speed": "Energy: 1 to 6",
+    "pistonSpeed": "Bass: 2 to 15",
+    "curvAmount": "ParamA: 0.03 to 0.15",
+    "lightIntensity": "Kick: 1 to 1.8"
+   },
+   "note": "Same scene as IM-RayLab with more detail. Do not put both in one set."
+  },
+  {
+   "name": "IM-TRUNCHAN-tran-Voroni-FINAL-RELEASE",
+   "role": "generator",
+   "family": "fractal",
+   "tier": "keep",
+   "path": "/Users/abossard/Desktop/projects/synesthesia-visuals/magic/ISF-bareimage/Release.2/IM-TRUNCHAN-tran-Voroni-FINAL-RELEASE.fs",
+   "author": "Original by Concept by @Mrange, Patern Generation Modifications and ISF 2.0 conversion by @dot2dot, Materials are based on @mAlk",
+   "licence": "CC BY-NC-SA (non-commercial)",
+   "commercial": false,
+   "gpu_ms": 1.97,
+   "inputs": [
+    "speed",
+    "kaleidoscopeAmount",
+    "kaleidoscopeSpeed",
+    "rotationSpeed",
+    "patternDelta",
+    "deltaScale",
+    "deltaSmoothing",
+    "transitionSpeed"
+   ],
+   "map": {
+    "speed": "Energy: 0.5 to 2",
+    "kaleidoscopeAmount": "Variant: 6, 8, 10, 12",
+    "patternDelta": "ParamA: 0.2 to 0.6",
+    "rotationSpeed": "ParamB: 0 to 1"
+   },
+   "note": "Fills the frame (lit up to 90%). Use at peak and drop only."
+  },
+  {
+   "name": "IM-LOPYFrac3D-Ortho",
+   "role": "generator",
+   "family": "fractal",
+   "tier": "keep",
+   "path": "/Users/abossard/Desktop/projects/synesthesia-visuals/magic/ISF-bareimage/Release.4/IM-LOPYFrac3D-Ortho.fs",
+   "author": "@YoheiNishitsuji from twigl.app shader, ISF 2.0 by dot2dot",
+   "licence": "MIT",
+   "commercial": true,
+   "gpu_ms": 3.14,
+   "inputs": [
+    "speed",
+    "rotationSpeedX",
+    "rotationSpeedY",
+    "rotationSpeedZ",
+    "cameraX",
+    "cameraY",
+    "cameraZ",
+    "scale",
+    "brightness",
+    "hue_shift",
+    "fractalIterations",
+    "raymarchSteps",
+    "transitionSpeed"
+   ],
+   "map": {
+    "speed": "Energy: 0.2 to 1",
+    "scale": "ParamA: 3 to 7",
+    "rotationSpeedY": "Energy: 0 to 0.4"
+   },
+   "settings": {
+    "raymarchSteps": 18,
+    "fractalIterations": 15
+   },
+   "note": "Lit up to 70% at the drop."
+  },
+  {
+   "name": "IM-FractalDemon2",
+   "role": "generator",
+   "family": "fractal",
+   "tier": "reserve",
+   "path": "/Users/abossard/Desktop/projects/synesthesia-visuals/magic/ISF-bareimage/Release.4/IM-FractalDemon2.fs",
+   "author": "Original by @YoheiNishitsuji twigl.app s. ISF 2.0 with parameter smoothing by dot2dot.",
+   "licence": "MIT",
+   "commercial": true,
+   "gpu_ms": 5.11,
+   "inputs": [
+    "speed",
+    "transitionSpeed",
+    "zoom",
+    "hue",
+    "saturation",
+    "brightness",
+    "intensity",
+    "rotAxisX",
+    "rotAxisY",
+    "rotAxisZ"
+   ],
+   "map": {
+    "speed": "Energy: 0.2 to 1",
+    "zoom": "ParamA: 3 to 7",
+    "intensity": "Kick: 1 to 1.6"
+   },
+   "note": "Edges are ragged at 1920x1080."
+  },
+  {
+   "name": "LiquidE",
+   "role": "generator",
+   "family": "fluid",
+   "tier": "keep",
+   "path": "mmv-scene-recipes/assets/isf/LiquidE.fs",
+   "author": "music-xray liquid",
+   "licence": "MIT (mmv-skills)",
+   "commercial": true,
+   "gpu_ms": 2.27,
+   "inputs": [
+    "kick",
+    "snare",
+    "hat",
+    "bass",
+    "energy",
+    "drop",
+    "tension",
+    "phase",
+    "flowRate",
+    "curlAmt",
+    "swirlKick",
+    "viscosity",
+    "velFade",
+    "pressureKeep",
+    "onset",
+    "splatForce",
+    "splatSize",
+    "fade",
+    "emit",
+    "exposure",
+    "bloom",
+    "bloomThresh",
+    "shine",
+    "palette",
+    "openFlow",
+    "pourForce",
+    "pixelate",
+    "zoom",
+    "zoomKick",
+    "cloud",
+    "cloudSpread",
+    "cubes",
+    "slowMo",
+    "paletteSpeed",
+    "dropHue",
+    "pop",
+    "hdr",
+    "flare",
+    "speedLimit",
+    "sourceRate",
+    "burstRadius",
+    "burstKick",
+    "burstDrop",
+    "feed",
+    "spread",
+    "torque",
+    "stir",
+    "coreStir",
+    "deposit",
+    "oilSheen",
+    "push",
+    "hdrPop",
+    "popAuto"
+   ],
+   "map": {
+    "kick": "Kick",
+    "snare": "Snare",
+    "bass": "Bass",
+    "energy": "Energy x 0.6",
+    "drop": "Drop x 0.4",
+    "tension": "Tension",
+    "curlAmt": "ParamA: 0 to 12",
+    "viscosity": "ParamB"
+   },
+   "note": "With all sound inputs at full it fills 90% of the frame. Keep energy and drop low. Fine hatching in thin parts."
+  },
+  {
+   "name": "LiquidC",
+   "role": "generator",
+   "family": "fluid",
+   "tier": "keep",
+   "path": "mmv-scene-recipes/assets/isf/LiquidC.fs",
+   "author": "music-xray liquid",
+   "licence": "MIT (mmv-skills)",
+   "commercial": true,
+   "gpu_ms": 2.94,
+   "inputs": [
+    "kick",
+    "snare",
+    "hat",
+    "bass",
+    "energy",
+    "drop",
+    "tension",
+    "phase",
+    "flowRate",
+    "curlAmt",
+    "swirlKick",
+    "viscosity",
+    "velFade",
+    "pressureKeep",
+    "onset",
+    "splatForce",
+    "splatSize",
+    "fade",
+    "emit",
+    "exposure",
+    "bloom",
+    "bloomThresh",
+    "shine",
+    "palette",
+    "openFlow",
+    "pourForce",
+    "pixelate",
+    "zoom",
+    "zoomKick",
+    "cloud",
+    "cloudSpread",
+    "cubes",
+    "slowMo",
+    "paletteSpeed",
+    "dropHue",
+    "pop",
+    "hdr",
+    "flare",
+    "speedLimit",
+    "ribbon",
+    "lift",
+    "fiber",
+    "iridescence",
+    "hitGain",
+    "gust",
+    "smokeAmt",
+    "smokeFade",
+    "smokeDensity",
+    "smokeBright",
+    "smokeBlur",
+    "fireEdge",
+    "variety",
+    "flatStyle"
+   ],
+   "map": {
+    "kick": "Kick",
+    "snare": "Snare",
+    "bass": "Bass",
+    "energy": "Energy",
+    "drop": "Drop x 0.6",
+    "tension": "Tension",
+    "curlAmt": "ParamA: 8 to 30"
+   }
+  },
+  {
+   "name": "LiquidA",
+   "role": "generator",
+   "family": "fluid",
+   "tier": "keep",
+   "path": "mmv-scene-recipes/assets/isf/LiquidA.fs",
+   "author": "music-xray liquid",
+   "licence": "MIT (mmv-skills)",
+   "commercial": true,
+   "gpu_ms": 2.72,
+   "inputs": [
+    "kick",
+    "snare",
+    "hat",
+    "bass",
+    "energy",
+    "drop",
+    "tension",
+    "phase",
+    "flowRate",
+    "curlAmt",
+    "swirlKick",
+    "viscosity",
+    "velFade",
+    "pressureKeep",
+    "onset",
+    "splatForce",
+    "splatSize",
+    "fade",
+    "emit",
+    "exposure",
+    "bloom",
+    "bloomThresh",
+    "shine",
+    "palette",
+    "openFlow",
+    "pourForce",
+    "pixelate",
+    "zoom",
+    "zoomKick",
+    "cloud",
+    "cloudSpread",
+    "cubes",
+    "slowMo",
+    "paletteSpeed",
+    "dropHue",
+    "pop",
+    "hdr",
+    "flare",
+    "speedLimit",
+    "flatStyle",
+    "hdrPop",
+    "popAuto"
+   ],
+   "map": {
+    "kick": "Kick",
+    "bass": "Bass",
+    "energy": "Energy",
+    "drop": "Drop",
+    "tension": "Tension",
+    "curlAmt": "ParamA: 8 to 30"
+   },
+   "note": "Sparse. Good for cooldown."
+  },
+  {
+   "name": "SimplyNebulous",
+   "role": "generator",
+   "family": "fluid",
+   "tier": "reserve",
+   "path": "/Users/abossard/Desktop/projects/synesthesia-visuals/magic/IDFGEN/SimplyNebulous.fs",
+   "author": "by mojovideotech",
+   "licence": "CC BY-NC-SA (non-commercial)",
+   "commercial": false,
+   "gpu_ms": 0.69,
+   "inputs": [
+    "rate",
+    "rot",
+    "flash",
+    "zoom",
+    "morph",
+    "detail",
+    "depth",
+    "brightness",
+    "multiplier",
+    "red",
+    "green",
+    "blue"
+   ],
+   "map": {
+    "zoom": "ParamA: 3 to 8",
+    "rot": "ParamB: 0 to 6.28",
+    "morph": "Tension: 0.6 to 2"
+   },
+   "note": "Grainy edges. Do not move rate (phase jumps)."
+  },
+  {
+   "name": "Interstellar",
+   "role": "generator",
+   "family": "particle",
+   "tier": "keep",
+   "path": "/Users/abossard/Desktop/projects/synesthesia-visuals/magic/Layers/Interstellar.fs",
+   "author": "Hazel Quantock",
+   "licence": "CC0",
+   "commercial": true,
+   "gpu_ms": 1.22,
+   "inputs": [
+    "stellar",
+    "timePosition",
+    "amount"
+   ],
+   "map": {
+    "amount": "Energy: 0.2 to 0.8",
+    "stellar": "ParamA",
+    "timePosition": "ParamB"
+   }
+  },
+  {
+   "name": "IM-AteraField-Candid1",
+   "role": "generator",
+   "family": "particle",
+   "tier": "keep",
+   "path": "/Users/abossard/Desktop/projects/synesthesia-visuals/magic/ISF-bareimage/Release.5/IM-AteraField-Candid1.fs",
+   "author": "Original by @dot2dot (bareimage). ISF 2.0 Conversion by @dot2dot (bareimage)",
+   "licence": "MIT",
+   "commercial": true,
+   "gpu_ms": 1.81,
+   "inputs": [
+    "zoom",
+    "fov",
+    "objectDensity",
+    "rotationSpeed",
+    "movementSpeed",
+    "depthSeparation",
+    "waveIntensity",
+    "color1",
+    "color2",
+    "color3",
+    "color4",
+    "paletteTimeScale",
+    "lightColor",
+    "ambientColor",
+    "fogColor",
+    "blurAmount",
+    "saturation",
+    "contrast",
+    "brightness",
+    "transitionSpeed"
+   ],
+   "map": {
+    "movementSpeed": "Energy: 0.2 to 1",
+    "objectDensity": "ParamA: 2 to 7",
+    "waveIntensity": "Bass: 0 to 0.08",
+    "brightness": "Kick: 0.1 to 0.25"
+   },
+   "note": "Header has MIN greater than MAX on rotationSpeed (lint error). Leave that input at its default."
+  },
+  {
+   "name": "Noise Cluster",
+   "role": "generator",
+   "family": "particle",
+   "tier": "keep",
+   "path": "/Users/abossard/Desktop/projects/synesthesia-visuals/magic/Layers/Noise Cluster.fs",
+   "author": "by mojovideotech",
+   "licence": "CC BY-NC-SA (non-commercial)",
+   "commercial": false,
+   "gpu_ms": 0.46,
+   "inputs": [
+    "scale",
+    "rate",
+    "gravity",
+    "density",
+    "fade",
+    "jitter",
+    "depth",
+    "multiply",
+    "cells"
+   ],
+   "map": {
+    "gravity": "Energy: 0.05 to 0.3",
+    "jitter": "Snare: 0.9 to 0.99",
+    "scale": "ParamA: 25 to 60"
+   },
+   "note": "One centred cloud. Use with a symmetry modifier."
+  },
+  {
+   "name": "IM-SpikedBall",
+   "role": "generator",
+   "family": "particle",
+   "tier": "reserve",
+   "path": "/Users/abossard/Desktop/projects/synesthesia-visuals/magic/ISF-bareimage/Release.4/IM-SpikedBall.fs",
+   "author": "@nimitz (Shadertoy), @ISF 2.0 version by @dot2dot",
+   "licence": "CC BY-NC-SA (non-commercial)",
+   "commercial": false,
+   "gpu_ms": 6.54,
+   "inputs": [
+    "speed",
+    "amplitude",
+    "patternScale",
+    "panX",
+    "panY",
+    "raymarchSteps",
+    "transitionSpeed"
+   ],
+   "map": {
+    "speed": "Energy: 0.5 to 3",
+    "amplitude": "Bass: 6 to 14",
+    "patternScale": "ParamA: 30 to 60"
+   },
+   "settings": {
+    "raymarchSteps": 35
+   },
+   "note": "Heavy."
+  },
+  {
+   "name": "IM-FractalMountain-optimized",
+   "role": "generator",
+   "family": "terrain",
+   "tier": "reserve",
+   "path": "/Users/abossard/Desktop/projects/synesthesia-visuals/magic/ISF-bareimage/Release.4/IM-FractalMountain-optimized.fs",
+   "author": "Original GLSL by @YoheiNishitsuji. ISF 2.0 Version by @dot2dot.",
+   "licence": "MIT",
+   "commercial": true,
+   "gpu_ms": 10.16,
+   "inputs": [
+    "speed",
+    "rotationSpeed",
+    "hue",
+    "saturation",
+    "brightness",
+    "transitionSpeed"
+   ],
+   "map": {
+    "speed": "Energy: 0.3 to 1.5",
+    "rotationSpeed": "ParamA: 0 to 0.6"
+   },
+   "note": "Heavy. Do not crossfade with a second heavy look."
+  },
+  {
+   "name": "IM-FractalTorbulanceDOUBLE-FINAL",
+   "role": "generator",
+   "family": "terrain",
+   "tier": "reserve",
+   "path": "/Users/abossard/Desktop/projects/synesthesia-visuals/magic/ISF-bareimage/Release.3/IM-FractalTorbulanceDOUBLE-FINAL.fs",
+   "author": "Original ShaderToy by @diatribes, ISF Version by @dot2dot",
+   "licence": "CC BY-NC-SA (non-commercial)",
+   "commercial": false,
+   "gpu_ms": 10.52,
+   "inputs": [
+    "speed",
+    "noiseScale",
+    "planeOffset",
+    "groundHeight",
+    "stepSize",
+    "colorIntensity",
+    "transitionSpeed"
+   ],
+   "map": {
+    "speed": "Energy: 0.5 to 8",
+    "groundHeight": "Bass: 2 to 3",
+    "noiseScale": "ParamA: 3 to 6"
+   },
+   "note": "Heavy. Horizon with a sun."
+  },
+  {
+   "name": "IM-3MetaBallProblem",
+   "role": "generator",
+   "family": "optic",
+   "tier": "keep",
+   "path": "/Users/abossard/Desktop/projects/synesthesia-visuals/magic/ISF-bareimage/Release.5/IM-3MetaBallProblem.fs",
+   "author": "Original by @dot2dot (bareimage), ISF 2.0 Conversion by @dot2dot (bareimage)",
+   "licence": "MIT",
+   "commercial": true,
+   "gpu_ms": 2.83,
+   "inputs": [
+    "ColorTemplates",
+    "speed",
+    "LineDensity",
+    "LineWidth",
+    "cameraPan",
+    "cameraTilt",
+    "cameraHeight",
+    "cameraDistance",
+    "transitionSpeed"
+   ],
+   "map": {
+    "speed": "Energy: 0.3 to 1.5",
+    "LineDensity": "ParamA: 12 to 35",
+    "LineWidth": "Bass: 6 to 14",
+    "cameraDistance": "Tension: 4 to 2"
+   }
+  },
+  {
+   "name": "HypnoWorm",
+   "role": "generator",
+   "family": "optic",
+   "tier": "keep",
+   "path": "/Users/abossard/Desktop/projects/synesthesia-visuals/magic/IDFGEN/HypnoWorm.fs",
+   "author": "by mojovideotech",
+   "licence": "CC BY-NC-SA (non-commercial)",
+   "commercial": false,
+   "gpu_ms": 1.54,
+   "inputs": [
+    "center",
+    "size",
+    "color1",
+    "color2",
+    "edge",
+    "gamma",
+    "amp1",
+    "amp2",
+    "freq1",
+    "freq2",
+    "phase1",
+    "phase2",
+    "rate"
+   ],
+   "map": {
+    "amp1": "Bass: 0.05 to 0.15",
+    "size": "ParamA: 6 to 9.5"
+   },
+   "note": "Concentric high-contrast rings. Keep rate low and never reverse it."
+  },
+  {
+   "name": "PolarGradient",
+   "role": "generator",
+   "family": "optic",
+   "tier": "reserve",
+   "path": "/Users/abossard/Desktop/projects/synesthesia-visuals/magic/Layers/PolarGradient.fs",
+   "author": "by mojovideotech",
+   "licence": "CC BY-NC-SA (non-commercial)",
+   "commercial": false,
+   "gpu_ms": 0.21,
+   "inputs": [
+    "sMin",
+    "sMax",
+    "rate",
+    "scale",
+    "brightness",
+    "Rloops",
+    "Gloops",
+    "Bloops",
+    "Rs",
+    "Gs",
+    "Bs",
+    "Rg",
+    "Gg",
+    "Bg"
+   ],
+   "map": {
+    "scale": "ParamA: 0.7 to 1.6",
+    "brightness": "Kick: 0.4 to 0.7"
+   },
+   "note": "Plain rings. Better as a matte for Mask than as a look."
+  },
+  {
+   "name": "MetaSevenVortex",
+   "role": "generator",
+   "family": "ribbon",
+   "tier": "keep",
+   "path": "/Users/abossard/Desktop/projects/synesthesia-visuals/magic/Layers/MetaSevenVortex.fs",
+   "author": "by mojovideotech",
+   "licence": "CC BY-NC-SA (non-commercial)",
+   "commercial": false,
+   "gpu_ms": 4.91,
+   "inputs": [
+    "center",
+    "scale",
+    "rate",
+    "fov",
+    "mod1",
+    "light"
+   ],
+   "map": {
+    "mod1": "Bass: 0.7 to 1.4",
+    "light": "Kick: 0.4 to 0.9",
+    "scale": "ParamA: 6 to 14",
+    "fov": "ParamB: 0.7 to 1.4"
+   },
+   "note": "Do not move rate (phase jumps)."
+  },
+  {
+   "name": "IM-CosmicRayMarcher",
+   "role": "generator",
+   "family": "ribbon",
+   "tier": "reserve",
+   "path": "/Users/abossard/Desktop/projects/synesthesia-visuals/magic/ISF-bareimage/Release.2/IM-CosmicRayMarcher.fs",
+   "author": "Code by @XorDev's, ISF 2.0 Version by @dot2dot (bareimage)",
+   "licence": "CC BY-NC-SA (non-commercial)",
+   "commercial": false,
+   "gpu_ms": 9.51,
+   "inputs": [
+    "speed",
+    "cameraDistance",
+    "rotationSpeed",
+    "rotationDamping",
+    "colorShift",
+    "iterations",
+    "colorMix",
+    "transitionSpeed"
+   ],
+   "map": {},
+   "note": "Heavy. Fine lines, busy at the drop."
+  },
+  {
+   "name": "InnerDimensionalMatrix",
+   "role": "generator",
+   "family": "signal",
+   "tier": "keep",
+   "path": "/Users/abossard/Desktop/projects/synesthesia-visuals/magic/Layers/InnerDimensionalMatrix.fs",
+   "author": "by mojovideotech",
+   "licence": "CC BY-NC-SA (non-commercial)",
+   "commercial": false,
+   "gpu_ms": 4.56,
+   "inputs": [
+    "scale",
+    "spin",
+    "zoom",
+    "line",
+    "color"
+   ],
+   "map": {
+    "zoom": "Bass: 0.1 to 0.25",
+    "line": "Kick: 0.3 to 0.45",
+    "scale": "ParamA: 0.7 to 1.4"
+   },
+   "note": "Node network, a data picture. It does not read the audio itself."
+  },
+  {
+   "name": "Shape Mask",
+   "role": "mask",
+   "family": "mask",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules2/Masking/Shape Mask.fs",
+   "author": "by VIDVOX",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 0.52,
+   "inputs": [
+    "maskShapeMode",
+    "shapeWidth",
+    "shapeHeight",
+    "center",
+    "invertMask",
+    "horizontalRepeat",
+    "verticalRepeat",
+    "maskApplyMode"
+   ],
+   "map": {
+    "shapeWidth": "Drop: 0.5 to 1.6 (opens)",
+    "shapeHeight": "same as shapeWidth",
+    "maskShapeMode": "Variant: 2 iris, 3 diamond, 1 triangle, 0 window",
+    "invertMask": "ParamB above 0.5: hole",
+    "horizontalRepeat": "ParamA: comb of 1 to 6"
+   },
+   "note": "Alpha only. See integrator rules. Centre is in pixels."
+  },
+  {
+   "name": "Crop and Feather",
+   "role": "mask",
+   "family": "mask",
+   "tier": "keep",
+   "path": "/Library/Graphics/ISF/Crop and Feather.fs",
+   "author": "ProjectileObjects modifed, based on VIDVOX crop",
+   "licence": "MIT (Vidvox/ISF-Files)",
+   "commercial": true,
+   "gpu_ms": null,
+   "inputs": [
+    "Top",
+    "Bottom",
+    "Left",
+    "Right",
+    "TopFeather",
+    "BottomFeather",
+    "LeftFeather",
+    "RightFeather"
+   ],
+   "map": {
+    "Top": "Tension: 1.0 to 0.65 (shutter closes)",
+    "Bottom": "Tension: 0.0 to 0.35",
+    "TopFeather": "ParamB",
+    "BottomFeather": "ParamB"
+   },
+   "note": "Alpha only."
+  },
+  {
+   "name": "Slit Scan Mask",
+   "role": "mask",
+   "family": "mask",
+   "tier": "keep",
+   "path": "/Library/Graphics/ISF/Slit Scan Mask.fs",
+   "author": "by VIDVOX",
+   "licence": "MIT (Vidvox/ISF-Files)",
+   "commercial": true,
+   "gpu_ms": 0.36,
+   "inputs": [
+    "spacing",
+    "line_width",
+    "angle",
+    "shift",
+    "edgeSharpness"
+   ],
+   "map": {
+    "line_width": "Energy: 0.25 to 0.9",
+    "angle": "ParamA",
+    "shift": "Beat: slow ramp"
+   }
+  },
+  {
+   "name": "v002 Vignette",
+   "role": "mask",
+   "family": "mask",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules2/v002/v002 Vignette.fs",
+   "author": "by v002",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 0.25,
+   "inputs": [
+    "vignette",
+    "vignetteEdge",
+    "vignetteMix"
+   ],
+   "map": {
+    "vignette": "Tension: 0.4 to 1",
+    "vignetteMix": "Bass: 0 to 0.3",
+    "vignetteEdge": "ParamA"
+   },
+   "settings": {
+    "vignette": 1.0,
+    "vignetteMix": 0.1
+   },
+   "note": "Soft spot light."
+  },
+  {
+   "name": "Mask",
+   "role": "mask",
+   "family": "mask",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules/Layers/Mask.fs",
+   "author": "not stated (Magic)",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 0.27,
+   "inputs": [
+    "alpha"
+   ],
+   "map": {},
+   "note": "Native two-input matte. Input 2 takes a matte source: Stripes (slats), Spiral (spiral aperture), Sine Warp Gradient (soft spot). Set Use Alpha to 1 and give the matte an opaque black."
+  },
+  {
+   "name": "Stripes",
+   "role": "mask",
+   "family": "mask",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules2/Generator/Stripes.fs",
+   "author": "by Carter Rosenberg",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 0.19,
+   "inputs": [
+    "width",
+    "offset",
+    "vertical",
+    "color1",
+    "color2"
+   ],
+   "map": {
+    "offset": "Beat: 0 to 1 each 8 beats",
+    "width": "ParamA: 0.1 to 0.35",
+    "vertical": "Variant"
+   },
+   "note": "Matte source for Mask."
+  },
+  {
+   "name": "Spiral",
+   "role": "mask",
+   "family": "mask",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules2/Generator/Spiral.fs",
+   "author": "by VIDVOX",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 0.3,
+   "inputs": [
+    "rotation",
+    "count",
+    "width",
+    "softness",
+    "color1",
+    "color2"
+   ],
+   "map": {
+    "rotation": "Beat: 1 turn each 16 beats",
+    "count": "ParamA: 1 to 5",
+    "width": "Bass: 0.08 to 0.2"
+   },
+   "note": "Matte source for Mask. Set color1 to opaque black."
+  },
+  {
+   "name": "Sine Warp Gradient",
+   "role": "mask",
+   "family": "mask",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules2/Generator/Sine Warp Gradient.fs",
+   "author": "by VIDVOX",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 0.33,
+   "inputs": [
+    "size",
+    "rotation",
+    "angle",
+    "shift",
+    "xcolor",
+    "ycolor",
+    "background"
+   ],
+   "map": {
+    "size": "Bass: 0.3 to 0.8",
+    "rotation": "Beat: 1 turn each 32 beats"
+   },
+   "note": "Matte source for Mask. Set the colours to white and opaque black."
+  },
+  {
+   "name": "Mirror",
+   "role": "modifier",
+   "family": "modify",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules2/Geometry Adjustment/Mirror.fs",
+   "author": "by VIDVOX",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 0.34,
+   "inputs": [
+    "horizontal",
+    "vertical"
+   ],
+   "map": {
+    "horizontal": "on",
+    "vertical": "Variant 1 and 3: on"
+   }
+  },
+  {
+   "name": "Kaleidoscope",
+   "role": "modifier",
+   "family": "modify",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules/Effects2D/Kaleidoscope.fs",
+   "author": "not stated (Magic)",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 0.36,
+   "inputs": [
+    "iterations",
+    "zoom",
+    "rotation",
+    "mirrorEdges"
+   ],
+   "map": {
+    "iterations": "Variant: 4, 6, 8, 12",
+    "rotation": "Beat: 1 turn each 64 beats",
+    "zoom": "Bass: 0.9 to 1.2"
+   },
+   "note": "A dark centre source gives a dim result."
+  },
+  {
+   "name": "Kaleidoscope Tile",
+   "role": "modifier",
+   "family": "modify",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules2/Tile Effect/Kaleidoscope Tile.fs",
+   "author": "by VIDVOX",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 0.32,
+   "inputs": [
+    "size",
+    "sides",
+    "rotation",
+    "angle",
+    "slide1",
+    "slide2",
+    "shift"
+   ],
+   "map": {
+    "sides": "Variant: 3, 4, 6, 8",
+    "size": "ParamA: 0.6 to 1.4",
+    "rotation": "Beat: slow"
+   }
+  },
+  {
+   "name": "Radial Replicate",
+   "role": "modifier",
+   "family": "modify",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules2/Geometry Adjustment/Radial Replicate.fs",
+   "author": "VIDVOX",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 0.5,
+   "inputs": [
+    "postRotateAngle",
+    "numberOfDivisions",
+    "preRotateAngle",
+    "centerRadiusStart",
+    "centerRadiusEnd"
+   ],
+   "map": {
+    "numberOfDivisions": "Variant: 6, 8, 12, 24",
+    "preRotateAngle": "Beat: slow"
+   }
+  },
+  {
+   "name": "Quad Tile",
+   "role": "modifier",
+   "family": "modify",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules2/Tile Effect/Quad Tile.fs",
+   "author": "by VIDVOX",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 0.44,
+   "inputs": [
+    "size",
+    "rotation",
+    "angle",
+    "slide1",
+    "slide2",
+    "shift"
+   ],
+   "map": {
+    "size": "ParamA: 0.6 to 1.2",
+    "angle": "ParamB",
+    "rotation": "Beat: slow"
+   }
+  },
+  {
+   "name": "Mirror Edge",
+   "role": "modifier",
+   "family": "modify",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules2/Tile Effect/Mirror Edge.fs",
+   "author": "by VIDVOX",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 0.25,
+   "inputs": [
+    "angle",
+    "shift"
+   ],
+   "map": {
+    "angle": "Beat: slow"
+   },
+   "settings": {
+    "angle": 0.25
+   }
+  },
+  {
+   "name": "Sine Warp Tile",
+   "role": "modifier",
+   "family": "modify",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules2/Tile Effect/Sine Warp Tile.fs",
+   "author": "by VIDVOX",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 0.37,
+   "inputs": [
+    "size",
+    "rotation",
+    "angle",
+    "shift"
+   ],
+   "map": {
+    "size": "Bass: 0.35 to 0.5",
+    "angle": "Beat: slow"
+   }
+  },
+  {
+   "name": "Twirl",
+   "role": "modifier",
+   "family": "modify",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules2/Distortion Effect/Twirl.fs",
+   "author": "by VIDVOX",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 0.4,
+   "inputs": [
+    "radius",
+    "amount",
+    "center"
+   ],
+   "map": {
+    "amount": "Tension: 0 to 3",
+    "radius": "ParamA: 0.4 to 0.9"
+   },
+   "note": "Set the centre to the middle (pixels)."
+  },
+  {
+   "name": "Bump Distortion",
+   "role": "modifier",
+   "family": "modify",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules2/Distortion Effect/Bump Distortion.fs",
+   "author": "by carter rosenberg",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 0.38,
+   "inputs": [
+    "level",
+    "radius",
+    "center"
+   ],
+   "map": {
+    "level": "Kick: 0 to 0.4",
+    "radius": "ParamA: 0.3 to 0.7"
+   },
+   "note": "Set the centre to the middle."
+  },
+  {
+   "name": "Cubic Warp",
+   "role": "modifier",
+   "family": "modify",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules2/Distortion Effect/Cubic Warp.fs",
+   "author": "by carter rosenberg",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 0.34,
+   "inputs": [
+    "level",
+    "center"
+   ],
+   "map": {
+    "level": "Kick: 1 to 2"
+   },
+   "note": "Set the centre to the middle."
+  },
+  {
+   "name": "Shockwave",
+   "role": "modifier",
+   "family": "modify",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules2/Distortion Effect/Shockwave.fs",
+   "author": "by VIDVOX",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 0.31,
+   "inputs": [
+    "position",
+    "distortion",
+    "magnitude",
+    "center",
+    "background"
+   ],
+   "map": {
+    "position": "1 - Drop",
+    "magnitude": "Drop: 0.05 to 0.18"
+   },
+   "note": "Set the centre to the middle. No ring when position is above about 0.4."
+  },
+  {
+   "name": "Circle Wrap Distortion",
+   "role": "modifier",
+   "family": "modify",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules2/Distortion Effect/Circle Wrap Distortion.fs",
+   "author": "VIDVOX",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 0.34,
+   "inputs": [
+    "inputAngle",
+    "inputRadius",
+    "inputCenter",
+    "mirror",
+    "correctAspect"
+   ],
+   "map": {
+    "inputAngle": "Beat: slow",
+    "inputRadius": "ParamA: 0.8 to 1.4"
+   },
+   "note": "Wraps the picture into a globe. Set the centre to the middle."
+  },
+  {
+   "name": "SubHaze",
+   "role": "modifier",
+   "family": "modify",
+   "tier": "keep",
+   "path": "mmv-scene-recipes/assets/isf/SubHaze.fs",
+   "author": "mmv-skills VJ toolbox",
+   "licence": "MIT (mmv-skills)",
+   "commercial": true,
+   "gpu_ms": 0.79,
+   "inputs": [
+    "amount",
+    "cells",
+    "rise"
+   ],
+   "map": {
+    "amount": "Bass",
+    "cells": "ParamA: 5 to 20"
+   },
+   "note": "Heat haze."
+  },
+  {
+   "name": "Long Exposure",
+   "role": "modifier",
+   "family": "modify",
+   "tier": "keep",
+   "path": "/Library/Graphics/ISF/Long Exposure.fs",
+   "author": "VIDVOX",
+   "licence": "MIT (Vidvox/ISF-Files)",
+   "commercial": true,
+   "gpu_ms": 0.84,
+   "inputs": [
+    "absorptionRate",
+    "dischargeRate"
+   ],
+   "map": {
+    "absorptionRate": "Energy: 0.3 to 0.7",
+    "dischargeRate": "Kick: 0.15 to 0.5"
+   },
+   "note": "Light trails."
+  },
+  {
+   "name": "RGB Trails 3.0",
+   "role": "modifier",
+   "family": "modify",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules2/Color Effect/RGB Trails 3.0.fs",
+   "author": "by zoidberg",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 0.64,
+   "inputs": [
+    "rWeight",
+    "gWeight",
+    "bWeight",
+    "aWeight"
+   ],
+   "map": {
+    "rWeight": "Tension: 0 to 0.9",
+    "gWeight": "Tension: 0 to 0.9",
+    "bWeight": "Tension: 0 to 0.9"
+   },
+   "note": "Trails for a build. Default 0 does nothing."
+  },
+  {
+   "name": "Freeze Frame",
+   "role": "modifier",
+   "family": "modify",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules2/Glitch/Freeze Frame.fs",
+   "author": "by VIDVOX",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 0.25,
+   "inputs": [
+    "freeze"
+   ],
+   "map": {
+    "freeze": "operator button (break, pre-drop stop)"
+   }
+  },
+  {
+   "name": "Micro Buffer",
+   "role": "modifier",
+   "family": "modify",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules2/Glitch/Micro Buffer.fs",
+   "author": "by VIDVOX",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 1.4,
+   "inputs": [
+    "inputDelay",
+    "inputDelay2",
+    "inputDelay3",
+    "inputRate",
+    "mode"
+   ],
+   "map": {
+    "inputDelay": "ParamA: 1 to 5",
+    "inputDelay2": "ParamB: 2 to 8"
+   },
+   "settings": {
+    "mode": 1
+   },
+   "note": "Beat stutter."
+  },
+  {
+   "name": "RadialBlur",
+   "role": "modifier",
+   "family": "modify",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules/Effects2D/RadialBlur.fs",
+   "author": "not stated (Magic)",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 1.92,
+   "inputs": [
+    "distance",
+    "density"
+   ],
+   "map": {
+    "distance": "Drop: 0 to 0.5",
+    "density": "Energy: 0.3 to 0.9"
+   },
+   "note": "Zoom punch."
+  },
+  {
+   "name": "DrosteZoom",
+   "role": "modifier",
+   "family": "modify",
+   "tier": "keep",
+   "path": "mmv-scene-recipes/assets/isf/DrosteZoom.fs",
+   "author": "mmv-skills VJ toolbox",
+   "licence": "MIT (mmv-skills)",
+   "commercial": true,
+   "gpu_ms": 0.22,
+   "inputs": [
+    "amount",
+    "pos",
+    "ratio",
+    "arms",
+    "square",
+    "spin",
+    "centerX",
+    "centerY"
+   ],
+   "map": {
+    "amount": "Tension",
+    "pos": "Beat: fraction of 8 beats",
+    "spin": "ParamB",
+    "arms": "Variant"
+   },
+   "note": "Recursive zoom."
+  },
+  {
+   "name": "Chroma Zoom",
+   "role": "modifier",
+   "family": "modify",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules2/Stylize/Chroma Zoom.fs",
+   "author": "by toneburst",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 0.22,
+   "inputs": [
+    "master_zoom",
+    "red_zoom",
+    "green_zoom",
+    "blue_zoom",
+    "center"
+   ],
+   "map": {
+    "red_zoom": "Kick: 1.0 to 1.06",
+    "green_zoom": "Snare: 1.0 to 1.04",
+    "master_zoom": "Bass: 1.0 to 1.08"
+   },
+   "note": "Splits main and accent light."
+  },
+  {
+   "name": "LedWall",
+   "role": "modifier",
+   "family": "modify",
+   "tier": "keep",
+   "path": "mmv-scene-recipes/assets/isf/LedWall.fs",
+   "author": "mmv-skills VJ toolbox",
+   "licence": "MIT (mmv-skills)",
+   "commercial": true,
+   "gpu_ms": 0.36,
+   "inputs": [
+    "amount",
+    "pitch",
+    "dotSize",
+    "gap",
+    "glow",
+    "batten"
+   ],
+   "map": {
+    "amount": "ParamA",
+    "pitch": "Variant: 40, 60, 90, 120",
+    "dotSize": "Bass: 0.6 to 0.9"
+   },
+   "note": "LED wall texture."
+  },
+  {
+   "name": "Time Glitch RGB",
+   "role": "modifier",
+   "family": "modify",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules2/Glitch/Time Glitch RGB.fs",
+   "author": "by VIDVOX",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 1.31,
+   "inputs": [
+    "inputDelay",
+    "inputRate",
+    "glitch_size",
+    "glitch_horizontal",
+    "glitch_vertical",
+    "randomize_size",
+    "randomize_position",
+    "randomize_zoom"
+   ],
+   "map": {
+    "glitch_size": "Snare: 0 to 0.2",
+    "glitch_horizontal": "ParamA: 0 to 0.4"
+   },
+   "note": "Drop and fill accent."
+  },
+  {
+   "name": "Collage",
+   "role": "modifier",
+   "family": "modify",
+   "tier": "keep",
+   "path": "/Applications/Magic.app/Contents/MacOS/Modules2/Geometry Adjustment/Collage.fs",
+   "author": "by VIDVOX",
+   "licence": "ships with Magic",
+   "commercial": true,
+   "gpu_ms": 0.49,
+   "inputs": [
+    "seed",
+    "cell_size",
+    "allow_flips_h",
+    "allow_flips_v"
+   ],
+   "map": {
+    "cell_size": "Variant: 0.5, 0.33, 0.25, 0.125",
+    "seed": "Beat: new value on each bar"
+   },
+   "note": "Cut-up picture. A new seed is a hard change: drop only."
+  }
+ ],
+ "rejected": [
+  {
+   "group": "Licence unknown",
+   "detail": "181 files in the synesthesia-visuals folders state no licence. Some look good (for example Volumetric Cloud). They stay out."
+  },
+  {
+   "group": "Too slow at 1920x1080",
+   "detail": "IM-EsherPortal 92 ms, IM-ELCOSMO-FINAL 48, IM-RhodiumLquidCarbon 47, CloudEleven 39, IM-EthernalWaves-Star 29, IM-Volt 25, IM-SunsetXorDev 16, Spider Spectrum 12. A lower internal setting did not help the ones that were tried (EthernalWaves, SunsetXorDev)."
+  },
+  {
+   "group": "Plain primitive or test pattern",
+   "detail": "Magic and ISF library Heart, Star, Triangle, Basic Shape, Poly Star, Lines, Linear and Radial Gradient, Checkerboard, Color Bars, Color Schemes, Test Grid, Graph Paper, Brick Pattern, Random Shape and Lines, VU Meter, Digital Clock, RetroSun, RetroMountains, SunsetSky, SynthGrid."
+  },
+  {
+   "group": "Uniform wallpaper, flicker or moire",
+   "detail": "Life, Noise, grid and dot fields (AnotherGridThingy, SumDotz, IQColoredGridThingy, EightBitMatrixRain, Truchet, CandyWarp, DecoWaves, SnowShade1, PixelTunnel, FRACTAL-MAGE, KaleidoKnot, SQR, Circle, FRACTAL1, KailedoFrac, FractalSymetry), Grid Warp."
+  },
+  {
+   "group": "Weak or cheap look",
+   "detail": "Alien Face and Invaders, GLowHeart, UltimateFlame, SpaceSpore, blobs (Sphered Harmonics, WEIRD_BLOB1, MrBlob, VohelHead), MagicLougie, EmoCube, rainbow twists, Ascend, TheWeave, OrigamiFinal, noise landscapes, and every other rendered generator that is not in the tables."
+  },
+  {
+   "group": "Picture depends on audio textures, text or data",
+   "detail": "FFT lines, spectrogram and waveform generators, Audio Waveform Shape, XRay HUD looks, Random Characters."
+  },
+  {
+   "group": "Black, dim or broken in the headless render",
+   "detail": "FFTCanyon and Kleinian (dim, stair-step edges), Zooming Feedback (picture stays in a corner), Meta Image, Fast, Soft and Gaussian Blur, Glow, Sorting Smear, Quad Mask, Night Vision and v002-CRT-Mask (do not compile in the renderer)."
+  },
+  {
+   "group": "Changes colour channels",
+   "detail": "Invert, Color Invert, Strobe, RGB Strobe, hue, duotone, false colour, sepia, levels, monochrome, thermal, neon, halftone and line-screen modifiers. They break the main/accent/white contract, and S_Grade owns colour."
+  },
+  {
+   "group": "Strobe or flash",
+   "detail": "Strobe, RGB Strobe, StrobeBands, Manual Strobe."
+  },
+  {
+   "group": "No visible effect worth a slot",
+   "detail": "Sharpen, dilate, erode, median, small blurs, Bloom and Gloom (S_Grade has glow), flips and rotate, Motion and Chroma masks, Echo Trace, Ripples, Pixel Shifter, Poly Glitch, Bad TV, pixellate, ASCII, emboss, edges, toon, sketch."
+  },
+  {
+   "group": "Needs more wiring than it gives",
+   "detail": "TimeWall (needs an external frame counter and age ramp)."
+  },
+  {
+   "group": "Transitions",
+   "detail": "68 two-image transitions in the ISF library. S_Transition does this job."
+  }
+ ]
+}
