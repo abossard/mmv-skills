@@ -278,6 +278,7 @@ class Cue:
     start: float            # beats
     end: float
     mode: int
+    text: str = ""
 
 
 class Screen:
@@ -298,7 +299,7 @@ class Screen:
         self.turn += 1
         hold = max(self.style["timing"]["min_hold_beats"], hold_seconds * bpm / 60)
         image = self.worker.submit(render, text, role, self.size, loud, mode, self.style)
-        self.waiting = (image, hold, mode)
+        self.waiting = (image, hold, mode, text)
 
     def tick(self, beat: float):
         """-> (level 0..1, mode) at this beat."""
@@ -309,12 +310,13 @@ class Screen:
         if self.cue and beat >= self.cue.end:
             self.cue = None
         if self.waiting and self.waiting[0].done():
-            image, hold, mode = self.waiting
+            image, hold, mode, text = self.waiting
             if self.cue is None:
+                self.waiting = None                             # a text that cannot be drawn is not tried again
                 self.sender.show(image.result())
                 start = math.ceil(beat)
                 end = start + timing["attack_beats"] + hold + timing["release_beats"]
-                self.cue, self.waiting = Cue(start, end, mode), None
+                self.cue = Cue(start, end, mode, text)
             else:                                                                   # let the old one leave first
                 self.cue = replace(self.cue, end=min(self.cue.end, math.ceil(beat) + timing["release_beats"]))
         self.sender.keep()

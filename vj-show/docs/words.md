@@ -19,6 +19,13 @@ screen.close()
 - A new text never replaces a visible one. The old text leaves first.
 - Without a text the look passes through unchanged, at each level.
 
+## Failures and late words
+- An error in the words never stops the director. The director prints it, and the words that failed do not show.
+- A broken or missing `words.json` keeps the last good rules.
+- The online lookup runs beside the transcription. A phrase does not wait for it.
+- A phrase older than `proof.max_age_seconds` of `words.json` does not show.
+- HIDE WORD bans the words that are on the screen.
+
 ## Modes
 | WordMode | Name | Picture |
 |---|---|---|

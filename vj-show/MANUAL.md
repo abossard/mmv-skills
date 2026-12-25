@@ -29,7 +29,7 @@ To end: pull the master fader down. Push Control+C. Stop Magic.
 ```
   42.1s  124.0 BPM  drop      drop      chapter Blueprint  decks (12, 3) A dissolve
   45.0s  124.0 BPM beat    93.0 groove    level -18.2 dB  song -  cpu  9.1%  Magic fps 60.0
-name: artist - title  lyric lines: 40
+name: artist - title
 ```
 
 ## No movement
@@ -47,9 +47,10 @@ Restart the audio output after each time that you open the show by hand.
 
 |  | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | Right side |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Top knob | **NEXT PAIR** | **TURN HUE** |  |  |  |  |  |  |  |
 | MUTE button | **NEXT** | **HOLD** | **BLACK** | **SAFE** | **MANUAL** | **BEAT ONE** | **HALF** | **DOUBLE** | BANK left: **BACK** |
 | SOLO button | light: Arrival | light: Blueprint | light: Descent | light: Organism | light: Horizon | light: Overload | light: Afterglow |  | BANK right: **FORWARD** |
-| REC ARM button | **ARM CUT** | **MARK DROP** |  |  |  |  |  |  |  |
+| REC ARM button | **ARM CUT** | **MARK DROP** | **HIDE WORD** | **MORE WORDS** | **FEWER WORDS** |  |  |  |  |
 | Fader | **SETTING A** | **SETTING B** | **WORDS** | **BUILD** |  |  |  |  | Master fader: **BRIGHTNESS** |
 
 Chapter lights (SOLO 1 to 7): The light that is on shows the chapter. A push does nothing.

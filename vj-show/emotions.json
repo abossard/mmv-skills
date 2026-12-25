@@ -1,0 +1,155 @@
+{
+  "_help": "See docs/emotion-language.md. valence and arousal: -1 to 1. A palette key plus R, G, B is an S_Grade input, hex / 255. fill: share of the screen that carries light. transition.mode: the S_Transition modes. words.modes: the W_words modes.",
+  "emotions": [
+    {
+      "id": "love", "valence": 0.8, "arousal": 0.1,
+      "palettes": {
+        "night": {"bg": "#2b0618", "main": "#ff4a6e", "main2": "#ff9b73", "accent": "#ffb6d2", "accent2": "#b56cf0",
+                  "grade": {"Spread": 0.8, "Shade": 0.5, "Pastel": 0.0, "ParamA": 0.6, "ParamB": 0.5}},
+        "colour": {"bg": "#bd3f6c", "main": "#ffd6bd", "main2": "#ffbade", "accent": "#ffe79a", "accent2": "#c6b2ff",
+                   "grade": {"Spread": 0.8, "Shade": 0.35, "Pastel": 0.05, "ParamA": 0.35, "ParamB": 0.3}},
+        "paper": {"bg": "#f6d3da", "main": "#dd2f60", "main2": "#f27a5e", "accent": "#a94fb8", "accent2": "#ff6f9e",
+                  "grade": {"Spread": 0.8, "Shade": 0.3, "Pastel": 0.1, "ParamA": 0.1, "ParamB": 0.2}}
+      },
+      "motion": ["breathe", "orbit", "merge", "hold"],
+      "composition": {"fill": 0.6, "scale": "close and large", "depth": "shallow soft layers", "shape": "curve", "direction": "inward"},
+      "transition": {"mode": "dissolve", "beats": 16, "move": "one form melts into the next"},
+      "words": {"modes": ["fill", "horizon"], "size": "line", "motion": "slow rise, long hold"}
+    },
+    {
+      "id": "betrayal", "valence": -0.7, "arousal": 0.4,
+      "palettes": {
+        "night": {"bg": "#06140f", "main": "#c6d23c", "main2": "#23857a", "accent": "#c0103e", "accent2": "#5a2570",
+                  "grade": {"Spread": 1.0, "Shade": 0.6, "Pastel": 0.0, "ParamA": 0.35, "ParamB": 0.65}},
+        "colour": {"bg": "#56702e", "main": "#f1f79c", "main2": "#aeeada", "accent": "#520828", "accent2": "#2b0d40",
+                   "grade": {"Spread": 1.0, "Shade": 0.35, "Pastel": 0.05, "ParamA": 0.35, "ParamB": 0.3}},
+        "paper": {"bg": "#d6d9bd", "main": "#66761a", "main2": "#1f5a55", "accent": "#96163c", "accent2": "#59346e",
+                  "grade": {"Spread": 1.0, "Shade": 0.4, "Pastel": 0.1, "ParamA": 0.1, "ParamB": 0.2}}
+      },
+      "motion": ["split", "slip", "shear", "turn away"],
+      "composition": {"fill": 0.45, "scale": "two unequal halves", "depth": "flat, one part behind a cut", "shape": "angle", "direction": "apart"},
+      "transition": {"mode": "wipe", "beats": 2, "move": "a clean edge takes one half first"},
+      "words": {"modes": ["slices"], "size": "line", "motion": "slats that do not fully close"}
+    },
+    {
+      "id": "longing", "valence": -0.2, "arousal": -0.3,
+      "palettes": {
+        "night": {"bg": "#0b0f30", "main": "#7b84ff", "main2": "#c49ae8", "accent": "#ffb286", "accent2": "#ff7d96",
+                  "grade": {"Spread": 0.7, "Shade": 0.6, "Pastel": 0.0, "ParamA": 0.75, "ParamB": 0.5}},
+        "colour": {"bg": "#565baa", "main": "#e2d6ff", "main2": "#ffcce4", "accent": "#ffbd92", "accent2": "#ff9fb3",
+                   "grade": {"Spread": 0.7, "Shade": 0.35, "Pastel": 0.05, "ParamA": 0.35, "ParamB": 0.3}},
+        "paper": {"bg": "#d5d2ef", "main": "#545ab4", "main2": "#9a66aa", "accent": "#e07c5c", "accent2": "#cf557f",
+                  "grade": {"Spread": 0.7, "Shade": 0.4, "Pastel": 0.1, "ParamA": 0.1, "ParamB": 0.2}}
+      },
+      "motion": ["reach", "drift apart", "recede", "return"],
+      "composition": {"fill": 0.35, "scale": "small warm thing in a large cool field", "depth": "very deep, haze", "shape": "curve", "direction": "away"},
+      "transition": {"mode": "dissolve", "beats": 16, "move": "the far form stays longest"},
+      "words": {"modes": ["horizon"], "size": "line", "motion": "rise from the horizon, fade late"}
+    },
+    {
+      "id": "joy", "valence": 0.85, "arousal": 0.45,
+      "palettes": {
+        "night": {"bg": "#2a1145", "main": "#ffd23c", "main2": "#ff8438", "accent": "#35dcc2", "accent2": "#ff6cb4",
+                  "grade": {"Spread": 0.85, "Shade": 0.35, "Pastel": 0.0, "ParamA": 0.5, "ParamB": 0.45}},
+        "colour": {"bg": "#ee7335", "main": "#fff0a0", "main2": "#ffd9ea", "accent": "#aefbe9", "accent2": "#c6dbff",
+                   "grade": {"Spread": 0.85, "Shade": 0.35, "Pastel": 0.05, "ParamA": 0.35, "ParamB": 0.3}},
+        "paper": {"bg": "#ffefc0", "main": "#ff7a2e", "main2": "#f5507c", "accent": "#12a894", "accent2": "#4a8cf2",
+                  "grade": {"Spread": 0.85, "Shade": 0.25, "Pastel": 0.1, "ParamA": 0.1, "ParamB": 0.2}}
+      },
+      "motion": ["bounce", "rise", "bloom", "skip"],
+      "composition": {"fill": 0.65, "scale": "many medium forms", "depth": "open and clear", "shape": "curve", "direction": "up"},
+      "transition": {"mode": "dissolve", "beats": 4, "move": "the new form blooms from the centre"},
+      "words": {"modes": ["fill"], "size": "hero", "motion": "pop in on the beat"}
+    },
+    {
+      "id": "euphoria", "valence": 0.8, "arousal": 0.95,
+      "palettes": {
+        "night": {"bg": "#17003c", "main": "#ff2a9d", "main2": "#ff8a14", "accent": "#1fd6ff", "accent2": "#8757ff",
+                  "grade": {"Spread": 1.0, "Shade": 0.4, "Pastel": 0.0, "ParamA": 0.75, "ParamB": 0.45}},
+        "colour": {"bg": "#b01595", "main": "#ffdc72", "main2": "#ffa8d4", "accent": "#8ff0ff", "accent2": "#c6b0ff",
+                   "grade": {"Spread": 1.0, "Shade": 0.35, "Pastel": 0.05, "ParamA": 0.35, "ParamB": 0.3}},
+        "paper": {"bg": "#ffd3f0", "main": "#ea1592", "main2": "#7444f5", "accent": "#0093c4", "accent2": "#ff6d0a",
+                  "grade": {"Spread": 1.0, "Shade": 0.25, "Pastel": 0.1, "ParamA": 0.1, "ParamB": 0.2}}
+      },
+      "motion": ["surge", "burst", "spiral", "flood"],
+      "composition": {"fill": 0.85, "scale": "massive, larger than the screen", "depth": "travel forward", "shape": "curve and ray", "direction": "out and up"},
+      "transition": {"mode": "cut", "beats": 0, "move": "cut on the drop only"},
+      "words": {"modes": ["fill", "eclipse"], "size": "hero", "motion": "full width, one or two words"}
+    },
+    {
+      "id": "melancholy", "valence": -0.6, "arousal": -0.6,
+      "palettes": {
+        "night": {"bg": "#0a1320", "main": "#4d76a8", "main2": "#77869f", "accent": "#b4c4d8", "accent2": "#6a598a",
+                  "grade": {"Spread": 0.6, "Shade": 0.6, "Pastel": 0.0, "ParamA": 0.6, "ParamB": 0.5}},
+        "colour": {"bg": "#48607e", "main": "#c6dbf5", "main2": "#d2d2ea", "accent": "#edf2fa", "accent2": "#c3b2dd",
+                   "grade": {"Spread": 0.6, "Shade": 0.35, "Pastel": 0.05, "ParamA": 0.35, "ParamB": 0.3}},
+        "paper": {"bg": "#c9d1dc", "main": "#3f5b7e", "main2": "#62658a", "accent": "#72849f", "accent2": "#4b4672",
+                  "grade": {"Spread": 0.6, "Shade": 0.4, "Pastel": 0.1, "ParamA": 0.1, "ParamB": 0.2}}
+      },
+      "motion": ["sink", "drip", "slow", "fade"],
+      "composition": {"fill": 0.4, "scale": "one heavy form, low", "depth": "fog", "shape": "curve", "direction": "down"},
+      "transition": {"mode": "dissolve", "beats": 16, "move": "layers leave one at a time"},
+      "words": {"modes": ["horizon", "print"], "size": "line", "motion": "sink into the reflection"}
+    },
+    {
+      "id": "anger", "valence": -0.75, "arousal": 0.85,
+      "palettes": {
+        "night": {"bg": "#140001", "main": "#ff1c12", "main2": "#a60028", "accent": "#ff7600", "accent2": "#ff2f62",
+                  "grade": {"Spread": 0.7, "Shade": 0.7, "Pastel": 0.0, "ParamA": 0.4, "ParamB": 0.75}},
+        "colour": {"bg": "#ad140f", "main": "#ffaa82", "main2": "#ff8496", "accent": "#170000", "accent2": "#3c0012",
+                   "grade": {"Spread": 0.7, "Shade": 0.35, "Pastel": 0.05, "ParamA": 0.35, "ParamB": 0.3}},
+        "paper": {"bg": "#efb9ac", "main": "#b90f08", "main2": "#62001a", "accent": "#1d0707", "accent2": "#d94a10",
+                  "grade": {"Spread": 0.7, "Shade": 0.5, "Pastel": 0.1, "ParamA": 0.1, "ParamB": 0.2}}
+      },
+      "motion": ["strike", "crack", "press", "jolt"],
+      "composition": {"fill": 0.7, "scale": "massive, cut by the edges", "depth": "flat and near", "shape": "angle", "direction": "forward"},
+      "transition": {"mode": "wipe", "beats": 1, "move": "a diagonal edge strikes across"},
+      "words": {"modes": ["eclipse"], "size": "hero", "motion": "slam in, short hold"}
+    },
+    {
+      "id": "hope", "valence": 0.6, "arousal": 0.15,
+      "palettes": {
+        "night": {"bg": "#0c1e3d", "main": "#ffc266", "main2": "#ff8a8c", "accent": "#8be2bd", "accent2": "#98c4ff",
+                  "grade": {"Spread": 0.8, "Shade": 0.6, "Pastel": 0.0, "ParamA": 0.65, "ParamB": 0.45}},
+        "colour": {"bg": "#cf6a5c", "main": "#ffeab4", "main2": "#ffd2cc", "accent": "#bdffe0", "accent2": "#cde2ff",
+                   "grade": {"Spread": 0.8, "Shade": 0.35, "Pastel": 0.05, "ParamA": 0.35, "ParamB": 0.3}},
+        "paper": {"bg": "#fce8d0", "main": "#e87f30", "main2": "#de5672", "accent": "#269a72", "accent2": "#477fc8",
+                  "grade": {"Spread": 0.8, "Shade": 0.3, "Pastel": 0.1, "ParamA": 0.1, "ParamB": 0.2}}
+      },
+      "motion": ["rise", "open", "gather", "lift"],
+      "composition": {"fill": 0.5, "scale": "small at first, then grows", "depth": "a bright far point", "shape": "curve", "direction": "up"},
+      "transition": {"mode": "wipe", "beats": 8, "move": "light comes from below"},
+      "words": {"modes": ["horizon", "fill"], "size": "line", "motion": "rise, grow by one step"}
+    },
+    {
+      "id": "calm", "valence": 0.6, "arousal": -0.75,
+      "palettes": {
+        "night": {"bg": "#05282e", "main": "#55c4bd", "main2": "#769fdc", "accent": "#c0ead4", "accent2": "#a4b4ee",
+                  "grade": {"Spread": 0.6, "Shade": 0.4, "Pastel": 0.15, "ParamA": 0.55, "ParamB": 0.45}},
+        "colour": {"bg": "#3d8c92", "main": "#dcfff0", "main2": "#cfe0ff", "accent": "#fff0c4", "accent2": "#ddd0ff",
+                   "grade": {"Spread": 0.6, "Shade": 0.35, "Pastel": 0.05, "ParamA": 0.35, "ParamB": 0.3}},
+        "paper": {"bg": "#d3ece4", "main": "#14706c", "main2": "#2d5ca8", "accent": "#2f8c62", "accent2": "#6a58a8",
+                  "grade": {"Spread": 0.6, "Shade": 0.2, "Pastel": 0.1, "ParamA": 0.1, "ParamB": 0.2}}
+      },
+      "motion": ["float", "ripple", "breathe", "rest"],
+      "composition": {"fill": 0.55, "scale": "wide horizontal bands", "depth": "soft and even", "shape": "curve", "direction": "level"},
+      "transition": {"mode": "dissolve", "beats": 32, "move": "no edge can be seen"},
+      "words": {"modes": ["print", "horizon"], "size": "texture", "motion": "slow drift"}
+    },
+    {
+      "id": "awe", "valence": 0.35, "arousal": 0.55,
+      "palettes": {
+        "night": {"bg": "#05031a", "main": "#5847ff", "main2": "#12b2d6", "accent": "#ffd69a", "accent2": "#ff74c4",
+                  "grade": {"Spread": 0.9, "Shade": 0.6, "Pastel": 0.0, "ParamA": 0.8, "ParamB": 0.5}},
+        "colour": {"bg": "#382cb4", "main": "#b6e8ff", "main2": "#d6c2ff", "accent": "#ffdc96", "accent2": "#ffaade",
+                   "grade": {"Spread": 0.9, "Shade": 0.35, "Pastel": 0.05, "ParamA": 0.35, "ParamB": 0.3}},
+        "paper": {"bg": "#ccd3ff", "main": "#3f34c4", "main2": "#127fa6", "accent": "#c9832f", "accent2": "#9c3fb4",
+                  "grade": {"Spread": 0.9, "Shade": 0.4, "Pastel": 0.1, "ParamA": 0.1, "ParamB": 0.2}}
+      },
+      "motion": ["swell", "unfold", "hover", "tower"],
+      "composition": {"fill": 0.75, "scale": "one huge form against tiny detail", "depth": "very deep", "shape": "curve", "direction": "up and away"},
+      "transition": {"mode": "dissolve", "beats": 16, "move": "the next space is behind this one"},
+      "words": {"modes": ["eclipse"], "size": "hero", "motion": "very slow scale up"}
+    }
+  ]
+}

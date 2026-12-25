@@ -12,7 +12,8 @@ done = {looks[0]["generator"]}
 for f in sorted(glob.glob(P + 'shaders/looks-*.json')):
     for e in json.load(open(f)):
         if e.get("family") and e.get("file", "").startswith("shaders/G_"):
-            looks.append(look(e["id"], e["family"], e["file"], e["chapters"], e["cost_ms"], "vj-show", "own")); done.add(e["file"])
+            more = dict(commercial=True, emotions=e["emotions"], grounds=e["grounds"]) if e["family"] == "field" else {}
+            looks.append(look(e["id"], e["family"], e["file"], e["chapters"], e["cost_ms"], "vj-show", "own", **more)); done.add(e["file"])
 for f in sorted(glob.glob(P + 'shaders/G_*.fs')):          # written, but not yet listed by their author
     rel = f[len(P):]
     if rel not in done:
@@ -45,6 +46,7 @@ for i in json.load(open(P + 'pool.json'))["items"]:
         left_out.append((i["name"], cost)); continue
     looks.append(look("%s_%s" % (i["family"], name), i["family"], path, CH[i["family"]], cost, i["author"], i["licence"],
                       mod, mask, **more))
+looks.sort(key=lambda l: l["family"] == "field")      # at the end: the other looks keep their numbers
 with open(P + 'looks.json', 'w') as out:
     out.write('{\n  "looks": [\n' + ",\n".join("    " + json.dumps(l) for l in looks) + '\n  ]\n}\n')
 print("over 5 ms, left out:", left_out); print(len(looks), "looks;", sorted({l["family"] for l in looks}))

@@ -1,0 +1,6 @@
+[
+  {"id": "field_love_tenderness", "family": "field", "file": "shaders/G_field_love_tenderness.fs", "emotions": ["love"], "grounds": ["night", "colour"], "chapters": ["Arrival", "Afterglow"], "cost_ms": 3.5, "note": "Petals larger than the screen. Variants: bloom off centre, rose, water lily from below, three vast veils. V3 is the calmest."},
+  {"id": "field_love_warmth", "family": "field", "file": "shaders/G_field_love_warmth.fs", "emotions": ["love", "hope"], "grounds": ["night", "colour"], "chapters": ["Organism", "Afterglow"], "cost_ms": 1.9, "note": "Satin folds. Variants: drapery from a corner, slow waves, pleats gathered below, hanging curtains. ParamB up makes the folds deeper."},
+  {"id": "field_love_closeness", "family": "field", "file": "shaders/G_field_love_closeness.fs", "emotions": ["love", "calm"], "grounds": ["night", "colour"], "chapters": ["Organism", "Horizon"], "cost_ms": 2.3, "note": "Two soft bodies that touch. Variants: side by side, only the seam. Tension pulls them apart, Drop merges them."},
+  {"id": "field_love_joy", "family": "field", "file": "shaders/G_field_love_joy.fs", "emotions": ["joy"], "grounds": ["night", "colour"], "chapters": ["Horizon", "Overload"], "cost_ms": 3.6, "note": "Cut-paper fronds. Variants: one sheaf, two sheaves from the corners, fronds that float up, burst from one heart."}
+]

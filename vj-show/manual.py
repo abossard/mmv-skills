@@ -66,7 +66,7 @@ TROUBLE = (             # (you see, do this). None: the steps of NO_MOVEMENT
      "light on. Make sure that the director runs."),
     ("Changes start on the wrong beat", "Push **BEAT ONE** on the first beat of a bar."),
     ("The motion is two times too fast or too slow", "Too fast: push **HALF**. Too slow: push **DOUBLE**."),
-    ("`no words` when the director starts", "Run `vj-show/setup.sh install`."),
+    ("`no words:` when the director starts", "Run `vj-show/setup.sh install`."),
     ("Magic crashed", "Run `%s` again." % OPEN),
     ("The picture is slow", "Stop builds and other heavy programs on the computer."),
 )
@@ -77,8 +77,7 @@ NOW = (                 # (what, how you know it, an example line of the directo
      "  42.1s  124.0 BPM  drop      drop      chapter Blueprint  decks (12, 3) A dissolve"),
     ("Song", "The status line, each 5 seconds: `song <code>` for a known song, `song -` for an unknown song.",
      "  45.0s  124.0 BPM beat    93.0 groove    level -18.2 dB  song -  cpu  9.1%  Magic fps 60.0"),
-    ("Song name", "A name shows only as `name: artist - title`, after an online search.",
-     "name: artist - title  lyric lines: 40"),
+    ("Song name", "A name shows only as `name: artist - title`, after an online search.", "name: artist - title"),
 )
 NEED = "You need: a Mac, Magic, %s, uv, ffmpeg." % d.DEVICE
 END = "To end: pull the master fader down. Push Control+C. Stop Magic."
@@ -99,6 +98,10 @@ BUTTONS = {             # key: (name, what it does, the light is on when)
     "double": ("DOUBLE", "Doubles the tempo. It stays until you push HALF.", ""),
     "arm": ("ARM CUT", "The next drop is a hard cut. No other automatic change starts before it. Push again to "
             "cancel. It waits while HOLD or SAFE is on.", "a cut is armed"),
+    "hide": ("HIDE WORD", "For a wrong word. Removes the words and does not show them again.", ""),
+    "more": ("MORE WORDS", "The show accepts words that the transcriber is less sure of. A second proof is always "
+             "necessary.", ""),
+    "fewer": ("FEWER WORDS", "The show accepts only words that the transcriber is surer of.", ""),
     "mark": ("MARK DROP", "Push on a drop. The picture changes now (a hard cut after ARM CUT or in a known song). The "
              "show keeps the mark for the song. No change while a change runs, in HOLD or SAFE, or in MANUAL without "
              "ARM CUT.", ""),
@@ -114,6 +117,11 @@ FADERS = {              # key: (name, what it does)
     "build": ("BUILD", "Raises the picture as before a drop. Put it back to zero after."),
     "dim": ("BRIGHTNESS", "Brightness of the whole picture."),
 }
+KNOBS = {               # key: (name, what it does)
+    "pair": ("NEXT PAIR", "Turn right to go to the next colour pair of the chapter. Full left: no change."),
+    "hue": ("TURN HUE", "Turns the hue of both colours. Full left: the colours of the file."),
+}
+KNOB_CC = (16, 20, 24, 28, 46, 50, 54, 58)      # the top knob of each strip in the factory map
 PUSHED = ("next", "safe")       # events of d.CHANGES that a button starts: the button cards say them
 EVENTS = {              # key of d.CHANGES: when it happens
     "cut": "A drop in a known song, or a drop after ARM CUT",
@@ -191,6 +199,11 @@ def chapter_faders():
     return strips, [k for k, cc in d.FADERS.items() if cc == build.MASTER_CC]
 
 
+def knob_strips():
+    """{strip: knob key}."""
+    return {KNOB_CC.index(cc): key for key, cc in d.KNOBS.items()}
+
+
 def button_text(key, safe):
     return BUTTONS[key][1] % safe if key == "safe" else BUTTONS[key][1]
 
@@ -214,6 +227,7 @@ def manual():
     solo = ["light: " + d.CHAPTERS[i].name if i < len(d.CHAPTERS) else "" for i in strips]
     fader = ["**%s**" % FADERS[fader_keys[i]][0] if i < len(fader_keys) else "" for i in strips]
     sides = ["%s: **%s**" % (side[k], BUTTONS[k][0]) for k in side]
+    knob = ["**%s**" % KNOBS[knob_strips()[i]][0] if i in knob_strips() else "" for i in strips]
     parts = [
         "# Show manual",
         "<!-- vj-show/manual.py writes this file. Change manual.py, not this file. -->",
@@ -234,7 +248,8 @@ def manual():
         "Restart the audio output after each time that you open the show by hand.",
         "## Controls (%s)" % d.CONTROLLER,
         table(["", *(str(i + 1) for i in strips), "Right side"],
-              [["MUTE button", *(button.get(n, "") for n in d.MUTE), sides[0]],
+              [["Top knob", *knob, ""],
+               ["MUTE button", *(button.get(n, "") for n in d.MUTE), sides[0]],
                ["SOLO button", *solo, sides[1]],
                ["REC ARM button", *(button.get(n, "") for n in d.REC), ""],
                ["Fader", *fader, "Master fader: " + ", ".join("**%s**" % FADERS[k][0] for k in master)]]),
@@ -311,7 +326,9 @@ def controller_panel(strips, side, height):
            '<rect x="1" y="1" width="%d" height="%d" rx="16" class="body"/>' % (width - 2, height - 2)]
     for column, i in enumerate(strips):
         x = 8 + 100 * column
-        out.append(svg_text(x + 50, 28, str(i + 1), "number"))
+        knob = knob_strips().get(i)                 # the head of a strip: its top knob, if the show uses it
+        head = (KNOBS[knob][0], "name") if knob else (str(i + 1), "number")
+        out.append(svg_text(x + 50, 28, *head))
         for y, caption, notes in ((40, "MUTE", d.MUTE), (188, "REC ARM", d.REC)):
             key = by_note.get(notes[i])
             out.append(svg_button(x + 2, y, caption, BUTTONS[key][0], "k-" + key) if key
@@ -319,7 +336,8 @@ def controller_panel(strips, side, height):
         if i < len(d.CHAPTERS):
             chapter = d.CHAPTERS[i]
             out += [svg_button(x + 2, 114, "SOLO light", chapter.name, "lamp"),
-                    '<rect x="%g" y="170" width="70" height="6" rx="3" fill="#%s"/>' % (x + 15, chapter.palettes[0][0])]
+                    '<rect x="%g" y="170" width="70" height="6" rx="3" fill="#%s"/>'
+                    % (x + 15, d.PALETTES[chapter.name][0][0])]
         else:
             out.append(svg_key(x + 2, 114, "off"))
         if i < len(fader_keys):
@@ -352,7 +370,7 @@ def swatches(palettes):
 def timeline():
     segments = []
     for i, c in enumerate(d.CHAPTERS):
-        bars = "".join('<i style="background:linear-gradient(90deg,#%s,#%s)"></i>' % p for p in c.palettes)
+        bars = "".join('<i style="background:linear-gradient(90deg,#%s,#%s)"></i>' % p for p in d.PALETTES[c.name])
         segments.append('<a href="#chapter-%d" style="flex-grow:%d">%s<b>%d</b><span>%s</span></a>'
                         % (i + 1, sum(c.minutes), bars, i + 1, c.name))
     return div("timeline", *segments)
@@ -405,12 +423,13 @@ def controller_html(looks):
                    "<small>Light: %s</small>" % light if light else "")
                for key, (name, _, light) in ((k, BUTTONS[k]) for k in d.BUTTONS)]
     buttons.append(div("card", "<h3>%s</h3><p>%s</p>" % LAMPS))
-    faders = [div("card", "<h3>%s</h3><p>%s</p><small>Before you move it: %d %%</small>"
-                  % (*FADERS[key], round(100 * d.DEFAULTS[key]))) for key in d.FADERS]
+    faders, knobs = ([div("card", "<h3>%s</h3><p>%s</p><small>Before you move it: %d %%</small>"
+                          % (*texts[key], round(100 * d.DEFAULTS[key]))) for key in keys]
+                     for texts, keys in ((FADERS, d.FADERS), (KNOBS, d.KNOBS)))
     return section(
         "controls", d.CONTROLLER, controller(), "<h3>Buttons</h3>", div("cards", *buttons),
         "<p>You hear a drop before the director does? Push <b>ARM CUT</b>. Then push <b>MARK DROP</b> on the drop.</p>",
-        "<h3>Faders</h3>", div("cards", *faders),
+        "<h3>Faders</h3>", div("cards", *faders), "<h3>Knobs</h3>", div("cards", *knobs),
         "<p>%s</p>" % rich("A button does the wrong thing: run `%s %s learn`, move each control when asked, then start "
                            "the director again. Magic still uses the factory numbers for BLACK and the master fader. "
                            "To go back to the factory map, delete `vj-show/data/midimix.json`." % (PY, DIRECTOR)))
@@ -420,10 +439,10 @@ def chapters_html():
     rows = []
     for i, c in enumerate(d.CHAPTERS):
         rows.append(
-            '<li id="chapter-%d" class="chapter" style="--main:#%s;--accent:#%s">' % (i + 1, *c.palettes[0])
+            '<li id="chapter-%d" class="chapter" style="--main:#%s;--accent:#%s">' % (i + 1, *d.PALETTES[c.name][0])
             + '<b class="big">%d</b>' % (i + 1)
             + div("who", "<h3>%s</h3><p>%d to %d min</p><p>%s</p>" % (c.name, *c.minutes, ", ".join(c.families)))
-            + swatches(c.palettes)
+            + swatches(d.PALETTES[c.name])
             + div("meter", '<i style="width:%d%%"></i><span>Brightness %d %%</span>' % ((round(100 * c.energy),) * 2))
             + "</li>")
     low, high = (sum(c.minutes[k] for c in d.CHAPTERS) for k in (0, 1))
@@ -436,8 +455,10 @@ def chapters_html():
             "Silence does not count.",
             "Each chapter has colour sets: one main colour and one accent colour. A drop or a new song selects the "
             "next set.",
-            "To change the colours, edit <code>CHAPTERS</code> in <code>%s</code>. Then start the director again."
-            % DIRECTOR)),
+            "To change the colours, edit <code>vj-show/%s</code> and save it. The director reads it while it runs."
+            % d.PALETTE_FILE.name,
+            "One look family stays for %d to %d beats. Inside that time, the changes of the music select another "
+            "look of the family." % (min(c.hold for c in d.CHAPTERS), max(c.hold for c in d.CHAPTERS)))),
         '<ol class="chapters">%s</ol>' % "".join(rows))
 
 
@@ -456,7 +477,9 @@ def auto_html():
         "auto", "What the show does by itself", '<ol class="changes">%s</ol>' % "".join(rows),
         "<ul><li>Only a drop can be a hard cut.</li><li>A change never starts while a change runs.</li>"
         "<li>HOLD, SAFE and MANUAL stop the automatic changes.</li>"
-        "<li>In a breakdown, the show uses calm looks (%s), if the chapter has them.</li></ul>" % ", ".join(d.CALM))
+        "<li>The last %d beats before a drop in a known song are near black.</li>"
+        "<li>In a breakdown, the show uses calm looks (%s), if the chapter has them.</li></ul>"
+        % (d.DARK_BEATS, ", ".join(d.CALM)))
 
 
 def memory_html():
@@ -469,11 +492,15 @@ def memory_html():
             "You can stop it. Run it again to continue.",
             "It reads mp3, m4a, wav, flac and other audio files.",
             "It also remembers what it hears. After an unknown song ends, the director saves it.",
-            "A prepared song keeps its lyrics, if an online search found them.",
-            "For other songs, the director sends 10 seconds of sound to Shazam to find the name. Then it gets the "
-            "lyrics.",
-            "Add `--no-network` to stop this.",
-            "No lyrics, no words."))))
+            "A word shows only with proof: the director heard it, and the lyrics or a second transcriber agree. A "
+            "song position alone never shows a word. Words come some seconds after you hear them.",
+            "Lyrics and prepared words (`%s vj-show/vocals.py --prepare <music folder>`) of a known song make this "
+            "proof better." % PY,
+            "A quiet voice gives dimmer words.",
+            "For other songs, the director sends 10 seconds of sound to Shazam to find the name. It also sends heard "
+            "lines to a lyric search.",
+            "Add `--no-network` to stop this. Words then operate offline.",
+            "No proof, no words."))))
 
 
 def check_html(looks):
@@ -505,10 +532,13 @@ def cue_html(looks):
         ("Open the show", OPEN), ("Start the director", "%s %s run" % (PY, DIRECTOR)))]
     alarms = "".join("<tr><th>%s</th><td>%s</td></tr>" % (when, rich(do)) for _, when, do in emergency_rows(safe))
     tabled = ("black", "hold", "safe")          # the table says what these do
+    words = ("hide", "more", "fewer")           # one line, so that the card stays on one page
     keys = "".join("<li><b>%s</b> %s</li>" % (BUTTONS[k][0], button_text(k, safe)) for k in d.BUTTONS
-                   if k not in tabled)
+                   if k not in tabled + words)
+    keys += "<li><b>HIDE, MORE, FEWER WORDS</b> Control words.</li>"
     keys += "<li><b>%s</b> Push again to stop.</li>" % ", ".join(BUTTONS[k][0] for k in tabled)
     faders = "".join("<li><b>%s</b> %s</li>" % FADERS[k] for k in d.FADERS)
+    faders += "<li><b>%s</b> Change the colours.</li>" % ", ".join(KNOBS[k][0] for k in d.KNOBS)
     now = "".join("<li><b>%s:</b> %s</li>" % (what, rich(how)) for what, how, _ in NOW)
     return section(
         "cue", "Cue card",

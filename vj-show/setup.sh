@@ -13,7 +13,7 @@ install() {
   [ -x "$PY" ] || uv venv -p 3.12 "$VENV" || return 1
   uv pip install -p "$PY" --index-url "$INDEX" "$@" -r "$SHOW/requirements.txt" || return 1
   mkdir -p "$SHOW/data" && echo '*' > "$SHOW/data/.gitignore"
-  "$PY" "$SHOW/vocals.py" --download
+  "$PY" "$SHOW/vocals.py" --download && "$PY" "$SHOW/emotion.py" --download
 }
 
 FAILED=0
@@ -35,8 +35,11 @@ py() { "$PY" -c "$1"; }
 doctor() {
   local rerun="vj-show/setup.sh install"
   check "Python 3.12 environment" "$rerun" py 'import sys; assert sys.version_info[:2] == (3, 12), sys.version'
-  check "Python packages" "$rerun" py 'import mido, rtmidi, sounddevice, numpy, scipy, PIL, mir_eval, moderngl, shazamio, onnxruntime, pywhispercpp, mlx_whisper, huggingface_hub'
+  check "Python packages" "$rerun" py 'import mido, rtmidi, sounddevice, numpy, scipy, PIL, mir_eval, moderngl, shazamio, onnxruntime, pywhispercpp, mlx_whisper, huggingface_hub, tokenizers'
   check "Models load and run" "$rerun (needs network once)" "$PY" "$SHOW/vocals.py" --check
+  check "Emotion model loads and runs" "$rerun (needs network once)" py "
+import sys; sys.path.insert(0, '$SHOW')
+import emotion; emotion.text_model()(['hello'])"
   check "ffmpeg" "brew install ffmpeg" command -v ffmpeg
   check "BlackHole 2ch present" "brew install blackhole-2ch, then restart the Mac" py '
 import sounddevice as sd
