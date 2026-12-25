@@ -3,10 +3,12 @@
 MIDI Mix and sends the show decisions to Magic as OSC (see DESIGN.md).
 
     director.py run [--seconds N] [--no-network]    live
+    director.py index DIR [--no-network] [--jobs N] prepare a music folder before the show (resumable)
     director.py learn                               teach the MIDI Mix map
     director.py analyze FILE                        make the cue file of a song from an audio file
     director.py replay FILE                         print the decisions for an audio file
     director.py score [--songs 40] [--seconds 120]  beat accuracy against the VirtualDJ beatgrids
+    director.py score --stems DIR [--songs 40]      live and mix-only drops and beats against the stems of DIR
 """
 import argparse
 import asyncio
@@ -29,6 +31,7 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from collections import deque
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -41,6 +44,9 @@ from scipy.signal import firwin, lfilter
 HERE = Path(__file__).resolve().parent
 DATA, OUT, LOOKS = HERE / "data", HERE / "out", HERE / "looks.json"
 DEVICE, CONTROLLER = "BlackHole 2ch", "MIDI Mix"
+AUDIO = (".mp3", ".m4a", ".aac", ".aif", ".aiff", ".wav", ".flac", ".ogg", ".opus")
+STEMS = ("kick", "hihat", "bass", "vocal")
+LYRICS_SUNG = 0.8           # share of lyric lines that must start where the vocal stem has a voice
 OSC_OUT, OSC_IN = ("127.0.0.1", 8000), ("127.0.0.1", 8001)
 
 # ---- storyboard ------------------------------------------------------------------------------------------------
@@ -330,6 +336,8 @@ def sections(low, high, flux, downbeat):
 
 # ---- cue files -------------------------------------------------------------------------------------------------
 
+HAT_OFF = 0.5               # weight of a hihat between two beats, from the hihat stem
+
 
 def fit_grid(rows, bpm):
     """Constant beat grid (bpm, time of the first beat in frames) with the most beat evidence."""
@@ -351,14 +359,46 @@ def per_beat(rows, edges):
     return np.array([rows[a:max(b, a + 1)].mean(0) for a, b in zip(edges, edges[1:])])
 
 
-def make_cue(audio):
-    """Cue of a whole song."""
+def feature_rows(audio):
     features = Features()                       # in blocks, to keep memory small for long recordings
-    rows = np.vstack([features.feed(audio[i:i + 30 * SR]) for i in range(0, len(audio), 30 * SR)])
-    env = onset_envelope(rows)
+    return np.vstack([features.feed(audio[i:i + 30 * SR]) for i in range(0, len(audio), 30 * SR)])
+
+
+def level(x, edges):
+    """RMS of x between each pair of sample positions."""
+    edges = np.clip(np.asarray(edges, int), 0, len(x))
+    total = np.r_[0, np.cumsum(np.square(x, dtype=float))][edges]
+    return np.sqrt(np.maximum(0, np.diff(total)) / np.maximum(1, np.diff(edges)))
+
+
+def vocal_times(vocal, mix):
+    """[[start, end], ...] in seconds where somebody sings."""
+    step = SR // 10
+    loud = level(vocal, np.arange(len(vocal) // step + 1) * step) > max(0.01, 0.2 * np.sqrt(np.mean(np.square(mix))))
+    edges = np.flatnonzero(np.diff(np.r_[0, loud.astype(int), 0])).reshape(-1, 2).tolist()
+    joined = []
+    for a, b in edges:
+        if joined and a - joined[-1][1] < 10:           # a breath, not a pause
+            joined[-1][1] = b
+        else:
+            joined.append([a, b])
+    return [[a / 10, b / 10] for a, b in joined if b - a >= 5]
+
+
+def make_cue(audio, stems=None):
+    """Cue of a whole song. stems = {kick, hihat, bass, vocal} audio, aligned with `audio`."""
+    rows = grid = feature_rows(audio)
+    if stems:                                   # a stems file is a few samples shorter than its song
+        stems = {k: np.pad(v[:len(audio)], (0, max(0, len(audio) - len(v)))) for k, v in stems.items()}
+    drums = bool(stems) and np.percentile(level(stems["kick"], np.arange(0, len(audio), SR // 2)), 90) > 0.01
+    if drums:                                   # the grid comes from kick and hihat alone
+        kick, hat = feature_rows(stems["kick"])[:, FLUX], feature_rows(stems["hihat"])[:, FLUX]
+        grid = rows.copy()
+        grid[:, ON], grid[:, OFF] = kick, HAT_OFF * hat
+    env = onset_envelope(grid)
     size = int(12 * FPS)
     score = sum(tempo_scores(env[i:i + size]) for i in range(0, max(1, len(env) - size), size // 2))
-    bpm, first = fit_grid(rows, peak_bpm(score))
+    bpm, first = fit_grid(grid, peak_bpm(score))
     period = 60 * FPS / bpm
     beats = per_beat(rows, first - 1 + np.arange(int((len(rows) - first) / period)) * period)
     novelty = np.r_[0, np.abs(np.diff(beats[:, BANDS], axis=0)).sum(1)]
@@ -366,8 +406,14 @@ def make_cue(audio):
     weight = novelty / (novelty.mean() + 1e-9) + bass / (bass.mean() + 1e-9)
     down = int(np.argmax([np.sort(weight[k::4])[-12:].sum() for k in range(4)]))
     first_s = (first + 1) / FPS - LAG + down * 60 / bpm
+    low, high, flux = beats[down:, [LOW, HIGH, FLUX]].T
+    if drums:                                   # kick and bass presence; bass alone is not enough
+        edges = (first_s + np.arange(len(low) + 1) * 60 / bpm) * SR
+        low = sum(w * x / (np.percentile(x, 90) + 1e-9)
+                  for w, x in ((2, level(stems["kick"], edges)), (1, level(stems["bass"], edges))))
     return {"bpm": round(bpm, 3), "first": round(first_s, 3), "seconds": round(len(rows) / FPS, 1),
-            "sections": sections(*beats[down:, [LOW, HIGH, FLUX]].T, 0), "marks": [], "name": None}
+            "sections": sections(low, high, flux, 0), "marks": [], "name": None,
+            "grid": "stems" if drums else "mix", "vocals": vocal_times(stems["vocal"], audio) if stems else None}
 
 
 def cue_beat(cue, pos):
@@ -385,66 +431,129 @@ def cue_drops(cue):
 # ---- fingerprint -----------------------------------------------------------------------------------------------
 
 FP_WIN, FP_HOP = 2048, 512
+FP_PEAKS, FP_FAN = 12, 4    # peaks kept per second, later peaks each one is paired with
+T_BITS = 17                 # a posting is song number << T_BITS | frame: 32768 songs of 50 minutes
 
 
 def fingerprint(x):
     """Spectral-peak pair hashes of audio at SR: (hash, frame of the first peak)."""
     if len(x) < FP_WIN * 4:
-        return np.zeros(0, np.int64), np.zeros(0, np.int64)
+        return np.zeros(0, np.uint32), np.zeros(0, np.uint32)
     frames = sliding_window_view(x, FP_WIN)[::FP_HOP]
     window = np.hanning(FP_WIN)
     s = np.vstack([np.log(np.abs(np.fft.rfft(frames[i:i + 2000] * window, axis=1))[:, :512] + 1e-6).astype(np.float32)
                    for i in range(0, len(frames), 2000)])
     t, f = np.nonzero((s == maximum_filter(s, size=(11, 21))) & (s > -3))
-    second = t // (SR // FP_HOP)            # the 30 strongest of each second, so quiet parts keep their peaks
+    second = t // (SR // FP_HOP)            # the strongest of each second, so quiet parts keep their peaks
     order = np.lexsort((-s[t, f], second))
-    keep = np.sort(order[np.arange(len(order)) - np.searchsorted(second[order], second[order]) < 30])
+    keep = np.sort(order[np.arange(len(order)) - np.searchsorted(second[order], second[order]) < FP_PEAKS])
     t, f = t[keep], f[keep]
     hashes, times = [], []
-    for k in range(1, 7):
+    for k in range(1, FP_FAN + 1):
         dt, ok = t[k:] - t[:-k], np.abs(f[k:] - f[:-k]) <= 64
         ok &= (dt > 0) & (dt < 64)
         hashes.append((f[:-k][ok] << 15) | (f[k:][ok] << 6) | dt[ok])
         times.append(t[:-k][ok])
-    return np.concatenate(hashes).astype(np.int64), np.concatenate(times).astype(np.int64)
+    return np.concatenate(hashes).astype(np.uint32), np.concatenate(times).astype(np.uint32)
+
+
+@dataclass(frozen=True)
+class Segment:
+    songs: list                 # song id by number; None = not in the library any more
+    hashes: np.ndarray          # sorted
+    posts: np.ndarray           # song number and frame of each hash
+
+
+def segment(prints):
+    """{song: (hashes, times)} -> Segment."""
+    key = np.empty(sum(len(h) for h, _ in prints.values()), np.uint64)
+    at = 0
+    for number, (h, t) in enumerate(prints.values()):
+        key[at:at + len(h)] = (h.astype(np.uint64) << np.uint64(32)) | np.uint64(number << T_BITS) | t.astype(np.uint64)
+        at += len(h)
+    key.sort()
+    return Segment(list(prints), (key >> np.uint64(32)).astype(np.uint32), key.astype(np.uint32))
 
 
 def build_index(prints):
-    """{song: (hashes, times)} -> (songs, sorted hashes, song number, time)."""
-    songs = list(prints)
-    if not songs:
-        return songs, *(np.zeros(0, np.int64),) * 3
-    h = np.concatenate([prints[s][0] for s in songs])
-    who = np.concatenate([np.full(len(prints[s][0]), i) for i, s in enumerate(songs)])
-    t = np.concatenate([prints[s][1] for s in songs])
-    order = np.argsort(h, kind="stable")
-    return songs, h[order], who[order], t[order]
+    """An index is a list of segments."""
+    return [segment(prints)] if prints else []
+
+
+def index_of(library):
+    """The stored segment of the library, without songs that left it, plus the songs learned since."""
+    stored = {id(e["store"]): e["store"] for e in library.values() if "store" in e}
+    index = [replace(g, songs=[k if "store" in library.get(k, ()) else None for k in g.songs]) for g in stored.values()]
+    return index + build_index({k: v["print"] for k, v in library.items() if "print" in v})
+
+
+def matches(index, hashes, times):
+    """Votes of a query: (song ids, song number, frame of the query start, votes), one row per (song, frame)."""
+    songs, found = [], []
+    for g in index:
+        lo, hi = np.searchsorted(g.hashes, hashes), np.searchsorted(g.hashes, hashes, "right")
+        n = hi - lo
+        at = np.repeat(lo, n) + np.arange(n.sum()) - np.repeat(np.cumsum(n) - n, n)
+        post = np.asarray(g.posts[at]).astype(np.int64)
+        number, frame = post >> T_BITS, post & ((1 << T_BITS) - 1)
+        live = np.array([k is not None for k in g.songs])[number]
+        found.append((((number + len(songs)) << 32) + frame - np.repeat(times.astype(np.int64), n) + (1 << 30))[live])
+        songs += g.songs
+    keys, votes = np.unique(np.concatenate(found or [np.zeros(0, np.int64)]), return_counts=True)
+    near = np.diff(keys) == 1
+    if len(keys):
+        votes = votes + np.r_[0, votes[:-1] * near] + np.r_[votes[1:] * near, 0]
+    return songs, keys >> 32, (keys & 0xffffffff) - (1 << 30), votes
 
 
 def locate(index, hashes, times, expected=None):
     """(song, seconds into the song where the query starts, votes) or None. `expected` = (song or None,
     seconds) wins against equally good positions: a repeated loop does not make the position jump."""
-    songs, h, who, t = index
-    lo, hi = np.searchsorted(h, hashes), np.searchsorted(h, hashes, "right")
-    n = hi - lo
-    if not n.sum():
+    songs, number, frame, votes = matches(index, hashes, times)
+    if not len(votes):
         return None
-    at = np.repeat(lo, n) + np.arange(n.sum()) - np.repeat(np.cumsum(n) - n, n)
-    keys, votes = np.unique(who[at] * (1 << 32) + t[at] - np.repeat(times, n) + (1 << 30), return_counts=True)
-    near = np.diff(keys) == 1
-    votes = votes + np.r_[0, votes[:-1] * near] + np.r_[votes[1:] * near, 0]
     best = int(np.argmax(votes))
-    number, frame = int(keys[best] >> 32), int(keys[best] & 0xffffffff) - (1 << 30)
-    rival = votes[(keys >> 32) != number].max(initial=0)
+    song = songs[number[best]]
+    rival = votes[number != number[best]].max(initial=0)
     if votes[best] < max(15, 0.02 * len(hashes)) or votes[best] < 2 * rival:
         return None
-    if expected and expected[0] in (None, songs[number]):
-        want = number * (1 << 32) + round(expected[1] * SR / FP_HOP) + (1 << 30)
-        close = np.flatnonzero(np.abs(keys - want) <= 4)
+    if expected and expected[0] in (None, song):
+        close = np.flatnonzero((number == number[best]) & (np.abs(frame - round(expected[1] * SR / FP_HOP)) <= 4))
         if len(close) and votes[close].max() >= 0.6 * votes[best]:
             best = int(close[np.argmax(votes[close])])
-            frame = int(keys[best] & 0xffffffff) - (1 << 30)
-    return songs[number], frame * FP_HOP / SR, int(votes[best])
+    return song, int(frame[best]) * FP_HOP / SR, int(votes[best])
+
+
+def duplicates(library, prints):
+    """{song to drop: (song it repeats, seconds to add to get from the dropped to the kept position)}.
+    Two entries of one recording (clean and dirty edit, another encoding, a song learned live before it was
+    indexed) would block each other in locate. Three 20 s windows of a song must be found in the other one."""
+    index, drop = build_index(prints), {}
+    order = sorted(library, key=lambda k: (not library[k]["cue"].get("files"), library[k]["cue"].get("grid") != "stems",
+                                           min(map(len, library[k]["cue"].get("files", {})), default=0), k))
+    for me in order:
+        if me in drop or not library[me]["cue"].get("files"):
+            continue
+        h, t = prints[me]
+        others, length = {}, 20 * SR // FP_HOP              # {song: [shift in each window that has it]}
+        for part in (0.2, 0.5, 0.75):
+            start = int(part * max(0, int(t.max(initial=0)) - length))
+            window = (t >= start) & (t < start + length)
+            songs, number, frame, votes = matches(index, h[window], t[window] - start)
+            own = votes[(number == songs.index(me)) & (np.abs(frame - start) <= 4)].max(initial=0)
+            strong, seen = np.flatnonzero(votes >= max(15, 0.4 * own)), {}
+            for i in strong[np.argsort(-votes[strong])]:
+                other, shift = songs[number[i]], (int(frame[i]) - start) * FP_HOP / SR
+                if other != me and (abs(shift) < 0.2 or not library[other]["cue"].get("files")):
+                    seen.setdefault(other, shift)           # an indexed song only counts at the same position
+            for other, shift in seen.items():
+                others.setdefault(other, []).append(shift)
+        for other, shifts in others.items():
+            cue = library[other]["cue"]
+            if (other not in drop and len(shifts) == 3 and np.ptp(shifts) < 0.2 and
+                    (not cue.get("files") or abs(cue["seconds"] - library[me]["cue"]["seconds"]) < 1)):
+                drop[other] = (me, -float(np.median(shifts)))
+    return drop
 
 
 # ---- listener: audio -> observations ---------------------------------------------------------------------------
@@ -466,8 +575,8 @@ class Listener:
     recording lands in `finished` as (audio, mark times, partial) for the caller to save."""
 
     def __init__(self, library):
-        self.library = library                  # {id: {"cue":, "print":}}
-        self.index = build_index({k: v["print"] for k, v in library.items()})
+        self.library = library                  # {id: {"cue":, "print": or "store":}}
+        self.index = index_of(library)
         self.features, self.clock, self.parts = Features(), Clock(), Parts()
         self.tracker, self.rows = Tracker(self.clock), 0
         self.votes, self.bar, self.finished = np.zeros(4), [], []
@@ -839,13 +948,29 @@ def load_looks(path=LOOKS):
     return {i: {"family": f} for i, f in enumerate(families)}
 
 
+def load_store(folder):
+    """The stored index of `index`, memory mapped, or None."""
+    try:
+        songs = json.loads((folder / "songs.json").read_text())
+        return Segment(songs, *(np.load(folder / f"{n}.npy", mmap_mode="r") for n in ("hashes", "posts")))
+    except FileNotFoundError:
+        return None
+
+
+def load_print(path):
+    with np.load(path) as z:
+        return z["h"], z["t"]
+
+
 def load_library(folder=DATA):
-    library = {}
+    store, library = load_store(folder / "index"), {}
+    stored = set(store.songs) if store else ()
     for f in folder.glob("*.npz"):
         cue = f.with_suffix(".json")
         if cue.exists():
-            with np.load(f) as z:
-                library[f.stem] = {"cue": json.loads(cue.read_text()), "print": (z["h"], z["t"])}
+            entry = {"cue": json.loads(cue.read_text())}
+            entry.update({"store": store} if f.stem in stored else {"print": load_print(f)})
+            library[f.stem] = entry
     return library
 
 
@@ -855,34 +980,46 @@ def write_json(path, data):
     path.with_suffix(".tmp").replace(path)
 
 
+def save_song(folder, key, cue, h, t):
+    folder.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(folder / f"{key}.npz", h=h, t=t)
+    write_json(folder / f"{key}.json", cue)
+
+
+def forget_song(folder, key):
+    for suffix in (".npz", ".json"):
+        (folder / (key + suffix)).unlink(missing_ok=True)
+
+
+def song_id(hashes):
+    return hashlib.sha1(hashes.tobytes()).hexdigest()[:12]
+
+
 def learn_song(audio, marks=(), name=None, folder=DATA, partial=False):
     """Cue file and fingerprint of a recording. Returns (id, entry)."""
     cue = make_cue(audio)
     cue["marks"] = sorted({round(cue_beat(cue, m) / 4) * 4 for m in marks})
     cue["name"], cue["partial"] = name, partial
     h, t = fingerprint(audio)
-    key = hashlib.sha1(h.tobytes()).hexdigest()[:12]
-    folder.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(folder / f"{key}.npz", h=h, t=t)
-    write_json(folder / f"{key}.json", cue)
+    key = song_id(h)
+    save_song(folder, key, cue, h, t)
     return key, {"cue": cue, "print": (h, t)}
 
 
 def remember(library, audio, marks=(), partial=False, name=None, folder=DATA):
     """Learn a recording unless the library already has at least as much of the song. A shorter entry is
-    replaced and its marks move over. Returns (id, entry, replaced id) or None."""
+    replaced and its marks move over; an indexed song stays. Returns (id, entry, replaced id) or None."""
     start = max(0.0, len(audio) / SR - 30)
-    found = locate(build_index({k: v["print"] for k, v in library.items()}), *fingerprint(audio[int(start * SR):]))
+    found = locate(index_of(library), *fingerprint(audio[int(start * SR):]))
     old = library[found[0]]["cue"] if found else None
     if old:
-        if old["seconds"] >= 0.9 * len(audio) / SR:
+        if old.get("files") or old["seconds"] >= 0.9 * len(audio) / SR:
             return None
         marks = [*marks, *(old["first"] + b * 60 / old["bpm"] - found[1] + start for b in old["marks"])]
         name = name or old["name"]
     key, entry = learn_song(audio, marks, name, folder, partial)
     if found and found[0] != key:
-        for suffix in (".npz", ".json"):
-            (folder / (found[0] + suffix)).unlink(missing_ok=True)
+        forget_song(folder, found[0])
     return key, entry, found[0] if found else None
 
 
@@ -891,6 +1028,164 @@ def decode(path, seconds=None):
     cmd += ["-t", str(seconds)] if seconds else []
     raw = subprocess.run(cmd + ["-f", "f32le", "-"], capture_output=True, check=True).stdout
     return np.frombuffer(raw, np.float32).astype(float)
+
+
+def probe(path, entries):
+    cmd = ["ffprobe", "-v", "error", "-show_entries", entries, "-of", "json", str(path)]
+    return json.loads(subprocess.run(cmd, capture_output=True, check=True).stdout)
+
+
+def decode_stems(path):
+    """{title: audio} of the VirtualDJ stems file, aligned with the song; streams are found by their title."""
+    titles = [s.get("tags", {}).get("title") for s in probe(path, "stream_tags=title")["streams"]]
+    mono = f"aformat=channel_layouts=mono:sample_rates={SR}"
+    graph = "".join(f"[0:a:{titles.index(n)}]{mono}[{n}];" for n in STEMS) + "".join(f"[{n}]" for n in STEMS)
+    cmd = ["ffmpeg", "-v", "error", "-nostdin", "-i", str(path), "-filter_complex",
+           f"{graph}amerge=inputs={len(STEMS)}[out]", "-map", "[out]", "-f", "f32le", "-"]
+    raw = subprocess.run(cmd, capture_output=True, check=True).stdout
+    return dict(zip(STEMS, np.frombuffer(raw, np.float32).reshape(-1, len(STEMS)).T))
+
+
+# ---- actions: index a music folder -----------------------------------------------------------------------------
+
+
+def audio_files(folder):
+    return sorted(p for p in Path(folder).resolve().rglob("*")
+                  if p.suffix.lower() in AUDIO and not p.name.startswith(".") and p.is_file())
+
+
+def find_stems(path):
+    """The stems file of a song, also when a sync tool renamed the song or the stems to a conflict copy."""
+    for name in (path.name, re.sub(r"-DESKTOP-\w+(?=\.\w+$)", "", path.name)):
+        exact = path.with_name(name + ".vdjstems")
+        if exact.is_file():
+            return exact
+    same = (p for p in path.parent.iterdir() if p.name.startswith(path.name) and ".vdjstems" in p.name
+            and not p.name.endswith(".tmp"))
+    return next(iter(sorted(same)), None)
+
+
+def stamp(path, stems):
+    """Changes when the song or its stems change."""
+    return [v for p in (path, stems) for v in ((p.stat().st_size, p.stat().st_mtime_ns) if p else (0, 0))]
+
+
+def analyze_file(path):
+    """Worker: (path, cue, fingerprint), or (path, None, reason)."""
+    try:
+        stems = find_stems(path)
+        before = stamp(path, stems)
+        audio = decode(path)
+        if len(audio) < 30 * SR:
+            return path, None, "shorter than 30 s"
+        try:
+            parts = decode_stems(stems) if stems else None
+        except (ValueError, subprocess.CalledProcessError) as e:     # a broken stems file must not lose the song
+            print(f"stems ignored for {path.name}: {type(e).__name__}", flush=True)
+            parts = None
+        if parts and abs(len(parts["kick"]) - len(audio)) > SR:      # stems of another edit
+            parts = None
+        info = probe(path, "format=duration:format_tags")["format"]
+        tags = {k.lower(): v.replace("\ufeff", "").strip() for k, v in info.get("tags", {}).items()}
+        cue = {**make_cue(audio, parts), "name": path.stem, "partial": False, "files": {str(path): before},
+               "artist": tags.get("artist"), "title": tags.get("title")}
+        return path, cue, fingerprint(audio)
+    except (OSError, ValueError, subprocess.CalledProcessError) as e:
+        return path, None, f"{type(e).__name__}: {getattr(e, 'stderr', None) or e}"
+
+
+def add_lyrics(folder, key, cue, network):
+    """Synced lyrics into the cue, once per song. False if the lookup failed."""
+    if "lyrics" in cue or not (cue.get("artist") and cue.get("title")):
+        return True
+    try:
+        lines = fetch_lyrics(cue["artist"], cue["title"], folder / "lyrics", cue["seconds"], network)
+    except (OSError, ValueError) as e:
+        print("lyrics lookup failed:", type(e).__name__, e, flush=True)
+        return False
+    if lines is not None:
+        cue["lyrics"] = lines if lyrics_fit(lines, cue.get("vocals")) else []
+        write_json(folder / f"{key}.json", cue)
+    return True
+
+
+def compact(folder):
+    """Drop double entries and write the memory mapped index of all songs. Returns (songs, dropped)."""
+    library = load_library(folder)
+    prints = {k: v["print"] if "print" in v else load_print(folder / f"{k}.npz") for k, v in library.items()}
+    drop = duplicates(library, prints)
+    for key, (keeper, shift) in drop.items():
+        old, cue = library[key]["cue"], library[keeper]["cue"]
+        marks = {round(cue_beat(cue, old["first"] + b * 60 / old["bpm"] + shift) / 4) * 4 for b in old["marks"]}
+        cue["marks"] = sorted(marks | set(cue["marks"]))
+        cue.setdefault("files", {}).update(old.get("files", {}))
+        write_json(folder / f"{keeper}.json", cue)
+        forget_song(folder, key)
+        del prints[key]
+    new = segment(prints)
+    (folder / "index").mkdir(parents=True, exist_ok=True)
+    (folder / "index" / "songs.json").unlink(missing_ok=True)      # no index while its files are replaced
+    for name in ("hashes", "posts"):
+        np.save(folder / "index" / f"{name}.tmp.npy", getattr(new, name))
+        (folder / "index" / f"{name}.tmp.npy").replace(folder / "index" / f"{name}.npy")
+    write_json(folder / "index" / "songs.json", new.songs)
+    return len(new.songs), len(drop)
+
+
+def index_folder(root, folder=DATA, network=True, jobs=None):
+    """Fingerprint and cue of every song under root. A song is skipped while its files do not change, so an
+    interrupted run goes on where it stopped."""
+    library = load_library(folder)
+    known = {path: (key, seen) for key, e in library.items() for path, seen in e["cue"].get("files", {}).items()}
+    files = audio_files(root)
+    todo = [p for p in files if str(p) not in known or known[str(p)][1] != stamp(p, find_stems(p))]
+    print(f"{len(files)} audio files, {len(todo)} to analyse", flush=True)
+    cues = {k: e["cue"] for k, e in library.items()}
+    started, failed, errors = time.time(), [], 0
+
+    def lyrics_for(key, cue):
+        nonlocal errors
+        online = network and errors < 5                             # the service is down after 5 errors in a row
+        ok = add_lyrics(folder, key, cue, online)
+        errors = (0 if ok else errors + 1) if online else errors
+
+    pool = ProcessPoolExecutor(jobs, initializer=os.nice, initargs=(5,))
+    try:
+        for n, done in enumerate(as_completed([pool.submit(analyze_file, p) for p in todo]), 1):
+            path, cue, result = done.result()
+            if cue is None:
+                failed.append(path)
+                print(f"skipped {path.name}: {result}", flush=True)
+                continue
+            key, old = song_id(result[0]), known.get(str(path), (None,))[0]
+            if old in cues and old != key:                  # the file changed
+                cues[old]["files"].pop(str(path), None)
+                if cues[old]["files"]:
+                    write_json(folder / f"{old}.json", cues[old])
+                else:
+                    cue["marks"] = cues.pop(old)["marks"]
+                    forget_song(folder, old)
+            if key in cues:                                 # the same audio: another file, or new stems
+                before = cues[key]
+                files = {**before.get("files", {}), **cue["files"]}
+                if before.get("vocals") is not None and cue["vocals"] is None:
+                    cue = before                            # a copy without stems must not replace a stem cue
+                cue = {**{k: v for k, v in cue.items() if k != "lyrics"}, "files": files, "marks": before["marks"]}
+            cue.setdefault("marks", [])
+            cues[key] = cue
+            save_song(folder, key, cue, *result)
+            lyrics_for(key, cue)
+            if n % 25 == 0 or n == len(todo):
+                each = (time.time() - started) / n
+                print(f"{n}/{len(todo)}  {each:.1f} s per song  {each * (len(todo) - n) / 60:.0f} min left", flush=True)
+    finally:
+        pool.shutdown(cancel_futures=True)
+    for key, cue in cues.items():                           # songs of an earlier run without lyrics
+        lyrics_for(key, cue)
+    if todo or any("print" in e for e in library.values()):
+        songs, dropped = compact(folder)
+        print(f"index: {songs} songs, {dropped} double entries merged, {len(failed)} files skipped, "
+              f"{time.time() - started:.0f} s", flush=True)
 
 
 # ---- actions: lyrics (optional, network) -----------------------------------------------------------------------
@@ -905,19 +1200,49 @@ def parse_lrc(text):
     return out
 
 
-def fetch_lyrics(artist, title, folder=DATA / "lyrics"):
-    """Synced lyrics from LRCLIB, cached; [] unless artist and title match exactly."""
-    cache = folder / (hashlib.sha1(f"{artist}\n{title}".encode()).hexdigest()[:12] + ".json")
+def plain_title(title):
+    """Without labels that do not change the words; the duration still has to agree."""
+    label = r"\s*[\(\[](original mix|extended mix|extended|clean|dirty|clean extended|dirty extended|explicit)[\)\]]"
+    return re.sub(label, "", title, flags=re.I)
+
+
+def fetch_lyrics(artist, title, folder=DATA / "lyrics", seconds=None, network=True):
+    """Synced lyrics from LRCLIB, cached; [] unless artist and title match exactly and, when the length of
+    the song is given, the record is within 2 s of it. None: not cached and no network."""
+    title = plain_title(title) if seconds else title
+    name = f"{artist}\n{title}" + (f"\n{seconds:.0f}" if seconds else "")
+    cache = folder / (hashlib.sha1(name.encode()).hexdigest()[:12] + ".json")
     if not cache.exists():
+        if not network:
+            return None
         query = urllib.parse.urlencode({"artist_name": artist, "track_name": title})
         request = urllib.request.Request("https://lrclib.net/api/search?" + query,
                                          headers={"User-Agent": "vj-director"})
         with urllib.request.urlopen(request, timeout=10) as reply:
             found = json.load(reply)
         same = lambda a, b: re.sub(r"\W", "", a.lower()) == re.sub(r"\W", "", b.lower())
-        write_json(cache, next((e["syncedLyrics"] for e in found if e.get("syncedLyrics")
-                                and same(e["artistName"], artist) and same(e["trackName"], title)), ""))
+        off = lambda e: abs((e.get("duration") or 0) - seconds) if seconds else 0
+        fit = [e for e in found if e.get("syncedLyrics") and same(e["artistName"], artist)
+               and same(plain_title(e["trackName"]) if seconds else e["trackName"], title) and off(e) <= 2]
+        write_json(cache, min(fit, key=off)["syncedLyrics"] if fit else "")
     return parse_lrc(json.loads(cache.read_text()))
+
+
+def sung(vocals, pos, before=0.0, after=0.0):
+    return any(a - before <= pos <= b + after for a, b in vocals)
+
+
+def lyrics_fit(lines, vocals):
+    """Lyrics of another edit start lines where nobody sings. Without a vocal stem there is nothing to check."""
+    starts = [at for at, text in lines if text]
+    return vocals is None or not starts or np.mean([sung(vocals, at, 1.0, 1.0) for at in starts]) >= LYRICS_SUNG
+
+
+def lyric_at(cue, pos):
+    """The lyric line at `pos` seconds of the song, only while somebody sings."""
+    if cue.get("vocals") is not None and not sung(cue["vocals"], pos, 0.5, 1.0):
+        return ""
+    return next((text for at, text in reversed(cue["lyrics"]) if at <= pos), "")
 
 
 class Lyrics:
@@ -1058,7 +1383,7 @@ def run(seconds=None, network=True):
         with lock:
             listener.library.pop(replaced, None)
             listener.library[key] = entry
-            listener.index = build_index({k: v["print"] for k, v in listener.library.items()})
+            listener.index = index_of(listener.library)
         print(f"saved cue {key}: {entry['cue']['bpm']} BPM, {entry['cue']['seconds']} s", flush=True)
 
     sent, savers, line, lines, alive, back_values = {}, [], "", 0, 0, {}
@@ -1100,15 +1425,19 @@ def run(seconds=None, network=True):
                 savers.append(threading.Thread(target=known, args=listener.finished.pop(0)))
                 savers[-1].start()
             values = outputs(show, replace(now, beat=now.beat + 0.03 * now.bpm / 60), controller.faders)
-            if lyrics:
+            cue = listener.library[listener.song]["cue"] if listener.song else {}
+            text = None
+            if cue.get("lyrics"):                   # indexed: no lookup needed, with or without network
+                text = lyric_at(cue, listener.length / SR + listener.offset)
+            elif lyrics:
                 if now.t >= ask_at and listener.length >= 10 * SR and now.part != "silence":
                     lyrics.ask(listener.tail(10), now.t - 10)
                     ask_at = now.t + (10 if not lyrics.name else 30)
                 text = lyrics.line(now.t)
-                if text != line:
-                    line, lines = text, lines + 1
-                    (OUT / "line.txt").write_text(line)
-                    print(f"{now.t:7.1f}s lyric line {lines} sent, {len(line)} characters", flush=True)
+            if (text or "") != line:
+                line, lines = text or "", lines + 1
+                (OUT / "line.txt").write_text(line)
+                print(f"{now.t:7.1f}s lyric line {lines} sent, {len(line)} characters", flush=True)
             if now.t >= refresh:                    # everything once a second, so a restarted Magic catches up
                 sent, refresh, alive = {}, now.t + 1, alive + 1
             for key, value in {**values, "line": lines, "alive": alive}.items():
@@ -1217,21 +1546,83 @@ def score(n, seconds):
     print(f"median cue offset   : {np.median(r[:, 5]):+.0f} ms")
 
 
+def score_stems(folder, n):
+    """Stems of `folder` as reference: live drop detector and mix-only cue; beats against VirtualDJ grids."""
+    import mir_eval
+    songs = [p for p in audio_files(folder) if find_stems(p)]
+    songs = random.Random(1).sample(songs, min(n, len(songs)))
+    database = Path.home() / "Library/Application Support/VirtualDJ/database.xml"
+    grids = {path: (period, anchor) for path, period, anchor in virtualdj_grids(database)} if database.exists() else {}
+    total = {name: [0, 0, 0, []] for name in ("live", "mix cue")}       # found, missed, false, delays
+    agree, beats = [], []
+    for number, path in enumerate(songs):
+        audio = decode(path)
+        cues = {"mix cue": make_cue(audio), "stems": make_cue(audio, decode_stems(find_stems(path)))}
+        drops = {k: [c["first"] + b * 60 / c["bpm"] for b in cue_drops(c)] for k, c in cues.items()}
+        drops["live"] = [h.t for h, _ in timeline(audio, {}, load_looks()) if h.event == "drop"]
+        bar = 240 / cues["stems"]["bpm"]
+        for name, (early, late) in (("live", (bar / 2, 4 * bar)), ("mix cue", (bar, bar))):
+            free, delays = list(drops[name]), []
+            for ref in drops["stems"]:
+                near = [d for d in free if -early <= d - ref <= late]
+                if near:
+                    best = min(near, key=lambda d: abs(d - ref))
+                    free.remove(best)
+                    delays.append(best - ref)
+            row = total[name]
+            row[0] += len(delays)
+            row[1] += len(drops["stems"]) - len(delays)
+            row[2] += len(free)
+            row[3] += delays
+        at = np.arange(0, len(audio) / SR, 0.5)
+        parts = [[cue_part(c, cue_beat(c, x)) for x in at] for c in cues.values()]
+        agree.append(np.mean([a == b for a, b in zip(*parts)]))
+        line = f"{number:2d}  drops stems {len(drops['stems'])} mix {len(drops['mix cue'])} live {len(drops['live'])}"
+        if str(path) in grids:
+            period, anchor = grids[str(path)]
+            truth = anchor % period + np.arange(int(len(audio) / SR / period)) * period
+            row = []
+            for c in cues.values():
+                grid = c["first"] % (60 / c["bpm"]) + np.arange(int(len(audio) / SR * c["bpm"] / 60)) * 60 / c["bpm"]
+                row += [mir_eval.beat.f_measure(mir_eval.beat.trim_beats(truth), mir_eval.beat.trim_beats(grid)),
+                        np.median([wrap(t - anchor, period) for t in grid]) * 1000]
+            beats.append(row)
+            line += f"  beat F mix {row[0]:.2f} stems {row[2]:.2f}"
+        print(line, flush=True)
+    for name, (found, missed, false, delays) in total.items():
+        middle, worst = (np.median(delays), np.percentile(np.abs(delays), 90)) if delays else (math.nan, math.nan)
+        print(f"{name:8s} drops against stems: {found} found, {missed} missed, {false} false; "
+              f"delay median {middle:+.2f} s, 90% within {worst:.2f} s")
+    print(f"song part agreement mix cue / stem cue: {np.mean(agree):.0%} of the time")
+    if beats:
+        r = np.array(beats)
+        for name, i in (("mix", 0), ("stems", 2)):
+            print(f"beat grid from {name:5s}, {len(r)} VirtualDJ grids: mean F {r[:, i].mean():.3f}  F>0.8 "
+                  f"{np.mean(r[:, i] > 0.8):.0%}  median offset {np.median(r[:, i + 1]):+.0f} ms")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="command", required=True)
     p = sub.add_parser("run")
     p.add_argument("--seconds", type=float)
     p.add_argument("--no-network", action="store_true")
+    p = sub.add_parser("index")
+    p.add_argument("dir")
+    p.add_argument("--no-network", action="store_true")
+    p.add_argument("--jobs", type=int, default=max(1, os.cpu_count() - 2))
     sub.add_parser("learn")
     sub.add_parser("analyze").add_argument("file")
     sub.add_parser("replay").add_argument("file")
     p = sub.add_parser("score")
     p.add_argument("--songs", type=int, default=40)
     p.add_argument("--seconds", type=int, default=120)
+    p.add_argument("--stems", metavar="DIR")
     a = ap.parse_args()
     if a.command == "run":
         run(a.seconds, not a.no_network)
+    elif a.command == "index":
+        index_folder(a.dir, network=not a.no_network, jobs=a.jobs)
     elif a.command == "learn":
         learn()
     elif a.command == "analyze":
@@ -1239,6 +1630,8 @@ def main():
         print(learned[0], json.dumps(learned[1]["cue"])) if learned else print("already known")
     elif a.command == "replay":
         replay(a.file)
+    elif a.stems:
+        score_stems(a.stems, a.songs)
     else:
         score(a.songs, a.seconds)
 

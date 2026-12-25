@@ -1,9 +1,13 @@
 """Run with: .venv/bin/python -m pytest vj-show/test_director.py -s"""
+import io
+import json
 import random
+import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
+from scipy.io import wavfile
 
 import director as d
 
@@ -104,7 +108,7 @@ def test_clock_never_runs_backwards():
         last = clock.beat
 
 
-def synthetic_song(bpm=128, seed=5):
+def synthetic_song(bpm=128, seed=5, kick_only=False):
     """16 bars groove, 8 bars breakdown with a riser, 16 bars drop. A random note per beat makes it unique."""
     rng = np.random.default_rng(seed)
     beat = int(round(d.SR * 60 / bpm))
@@ -121,7 +125,7 @@ def synthetic_song(bpm=128, seed=5):
                 x += 0.02 * ((bar - 16) * 4 + k) / 32 * rng.standard_normal(beat) * 4
             else:
                 x = x + kick
-            out.append(x)
+            out.append(kick * (not quiet) if kick_only else x)
     return np.concatenate(out), 24 * 4 * beat / d.SR
 
 
@@ -140,6 +144,80 @@ def test_learns_a_song_and_cuts_on_its_drop(tmp_path):
             cuts.append(h.t - drop_s)
         previous = show.on_b
     assert cuts and min(map(abs, cuts)) < 0.25, cuts
+
+
+def write_song(path, audio, vocal=None):
+    """A wav file; with `vocal` also its stems file with the streams in the VirtualDJ order."""
+    wavfile.write(path, d.SR, audio.astype(np.float32) / 2)
+    if vocal is None:
+        return
+    drums = synthetic_song(seed=int(path.stem[-1]), kick_only=True)[0]       # same kicks for every seed
+    cmd = ["ffmpeg", "-v", "error", "-y"]
+    titles = ("vocal", "hihat", "bass", "instruments", "kick")
+    for name, stem in zip(titles, (vocal, 0 * audio, drums, 0 * audio, drums)):
+        wavfile.write(path.parent / f"{name}.stem", d.SR, stem.astype(np.float32) / 2)
+        cmd += ["-f", "wav", "-i", str(path.parent / f"{name}.stem")]
+    for i, name in enumerate(titles):
+        cmd += ["-map", str(i), f"-metadata:s:a:{i}", f"title={name}"]
+    subprocess.run(cmd + ["-c:a", "aac", "-f", "matroska", f"{path}.vdjstems"], check=True)
+
+
+@pytest.mark.parametrize("stems", [False, True])
+def test_index_prepares_a_folder(tmp_path, capsys, stems):
+    music, data = tmp_path / "music" / "sub", tmp_path / "data"
+    music.mkdir(parents=True)
+    songs = [synthetic_song(seed=seed)[0] for seed in (1, 2)]
+    t = np.arange(len(songs[0])) / d.SR
+    vocal = np.where((t > 10) & (t < 20), 0.3 * np.sin(2 * np.pi * 440 * t), 0) if stems else None
+    for seed, audio in enumerate(songs, 1):
+        write_song(music / f"song{seed}.wav", audio, vocal)
+    write_song(music / "copy of song1.wav", 0.6 * songs[0])          # another file of the same recording
+    half = len(songs[0]) // 2                                       # another edit: same length, half the same
+    write_song(music / "edit3.wav", np.r_[songs[0][:half], songs[1][half:]])
+    heard_live = d.learn_song(songs[1][5 * d.SR:], marks=[30.0], folder=data)[0]
+
+    d.index_folder(music.parent, data, network=False, jobs=2)
+    library = d.load_library(data)
+    cues = [e["cue"] for e in library.values()]
+    assert len(library) == 3 and heard_live not in library and sum(len(c["files"]) for c in cues) == 4
+    second = next(k for k, e in library.items() if any("song2" in f for f in e["cue"]["files"]))
+    cue = library[second]["cue"]
+    assert len(cue["marks"]) == 1 and abs(cue["first"] + cue["marks"][0] * 60 / cue["bpm"] - 35) < 1.5
+    assert abs(cue["bpm"] - 128) < 0.1 and "drop" in [p for _, p in cue["sections"]]
+    assert cue["grid"] == ("stems" if stems else "mix")
+    assert cue["vocals"] == ([[pytest.approx(10, abs=0.3), pytest.approx(20, abs=0.3)]] if stems else None)
+    hit = d.locate(d.index_of(library), *d.fingerprint(songs[1][10 * d.SR:18 * d.SR]))      # not in the edit
+    assert hit[0] == second and abs(hit[1] - 10) < 0.05
+
+    capsys.readouterr()
+    d.index_folder(music.parent, data, network=False, jobs=2)
+    assert "4 audio files, 0 to analyse" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("record, network, expected", [
+    ({}, True, [(1.0, "la")]),
+    ({"trackName": "Song (Original Mix)"}, True, [(1.0, "la")]),
+    ({"duration": 205}, True, []),
+    ({"artistName": "Somebody"}, True, []),
+    ({"trackName": "Song (Remix)"}, True, []),
+    ({"syncedLyrics": None}, True, []),
+    ({}, False, None),
+])
+def test_lyrics_are_never_doubtful(tmp_path, monkeypatch, record, network, expected):
+    found = {"artistName": "Band", "trackName": "Song", "duration": 201, "syncedLyrics": "[00:01.00] la", **record}
+    monkeypatch.setattr(d.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(json.dumps([found]).encode()))
+    assert d.fetch_lyrics("Band", "Song (Extended Mix)", tmp_path, 200.0, network) == expected
+
+
+@pytest.mark.parametrize("vocals, fits, at_5, at_30", [
+    (None, True, "la", "lo"),
+    ([[0.5, 8]], False, "la", ""),
+    ([[0.5, 8], [29, 40]], True, "la", "lo"),
+])
+def test_vocals_gate_lyrics(vocals, fits, at_5, at_30):
+    cue = {"vocals": vocals, "lyrics": [(1.0, "la"), (30.0, "lo")]}
+    assert d.lyrics_fit(cue["lyrics"], vocals) == fits
+    assert (d.lyric_at(cue, 5), d.lyric_at(cue, 31)) == (at_5, at_30)
 
 
 @pytest.fixture(scope="module")
