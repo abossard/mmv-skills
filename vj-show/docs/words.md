@@ -1,0 +1,95 @@
+# Words in the picture
+
+## Chain
+`look → W_words (inputImage, textImage, WordLevel, WordMode) → S_Grade`
+
+`words.py` draws the text image and publishes it as the Syphon server `VJ Words`. `W_words.fs` makes the words part of the look. All words are light in the three DESIGN channels, so `S_Grade` gives them the chapter colours.
+
+## Director calls
+```python
+screen = words.Screen(size)                      # one time; size = the render size
+# when the word policy gives an item:
+screen.say(item.text, item.role, item.hold, loud=item.brightness, bpm=bpm)
+# each tick:
+level, mode = screen.tick(beat)
+# send: /vj/words = words fader * level, /vj/wordMode = mode
+screen.close()
+```
+- `say` draws in a background thread. The text starts on the next beat.
+- A new text never replaces a visible one. The old text leaves first.
+- Without a text the look passes through unchanged, at each level.
+
+## Modes
+| WordMode | Name | Picture |
+|---|---|---|
+| 0 | fill | letters cut out of the light; the look, magnified, burns inside |
+| 1 | eclipse | black letters, a light behind them, shafts and one bright edge |
+| 2 | horizon | letters rise from a horizon and reflect in water |
+| 3 | slices | slats slide together and lock; a light climbs them |
+| 4 | print | rows of the word; the look's light prints them |
+
+## Text image
+| Channel | Content |
+|---|---|
+| red | letters (coverage × opacity) |
+| green | soft field around the letters |
+| blue | order of appearance of letters, words or rows. The bottom left corner holds the text strength |
+
+The stream has the bottom row first.
+
+## Style: `words.json`, key `typography`
+The key `style` belongs to the word policy. It sets `brightness` from the voice level. Give that value to `say` as `loud`.
+
+| Key | Meaning |
+|---|---|
+| `margin` | safe margin, part of the short side |
+| `horizon` | height of the horizon line, 0 = bottom |
+| `halo` | size of the soft field, part of the height |
+| `shader.WordDim` | how far the look steps back |
+| `shader.WordGlow` | corona and glow |
+| `shader.WordMotion` | drift, orbit and ripple |
+| `shader.WordSettle` | level at which the entrance is complete |
+| `timing` | entrance, exit and minimum hold, in beats |
+| `roles.hero`, `roles.line` | font, width, upper case, word and line limits, box size, leading |
+| `roles.texture` | rows, letter height, gap |
+| `loudness.quiet`, `loudness.loud` | scale, weight, opacity, blur, tracking. `loud` 0..1 goes between them |
+| `modes` | the modes of each role for quiet and loud words. They take turns |
+
+- `font: "system"` is San Francisco. A PostScript name such as `AvenirNext-Heavy` also works.
+- `build.py` reads the `shader` values, `horizon` and `rows` when it builds. Build again after a change to them.
+- The other values are read when `Screen` starts.
+
+## Why Syphon and not the TextFile module
+Decision: Syphon. Decided by information.
+
+| | TextFile | Syphon `VJ Words` |
+|---|---|---|
+| Settings | File, Reload, Font, Align, Size, Line # (module catalogue) | all of `words.json` |
+| Fit to the frame | fixed Size | yes, with safe margins for each aspect ratio |
+| Kerning, weight, tracking | no control | yes |
+| Glow field and reveal order | no | yes |
+| Cost | none | a server in the director process, 2 to 3 ms for each new text |
+
+`build.py` keeps the TextFile under the stream. It shows only when the stream is absent.
+
+## Try it
+```sh
+.venv/bin/python vj-show/words.py "Midnight" --mode eclipse -o words.png
+.venv/bin/python vj-show/tools/render.py sheet G_void_horizon+W_words:WordMode=1,WordLevel=1 --image textImage=words.png -o sheet.png
+.venv/bin/python vj-show/words.py --play --bpm 124 "Midnight" "Run away"      # Syphon only
+```
+Add `--port 8000` to `--play` to move the words in Magic. Do this only when the director does not run.
+
+## Measured (M1 Max, 1920x1080, Magic open)
+| What | Result |
+|---|---|
+| `W_words` pass | 0.2 to 1.7 ms |
+| Draw one text (background thread) | 20 to 60 ms, first text up to 160 ms |
+| Upload and publish | 2 to 3 ms, first one up to 26 ms |
+| Largest mean brightness change between frames, on `G_void_horizon` | 2.5 % |
+| Safe margins | 224 layouts, 8 frame sizes, none outside |
+| Syphon, client started after the server | both texts exact, byte for byte |
+
+## Not verified
+- Magic reads the stream. Open items: the `Server` value of `SyphonClient` (a client can need `VJ Words - python3.12`) and the picture orientation (bottom row first is assumed).
+- The calls above in `director.py`.
