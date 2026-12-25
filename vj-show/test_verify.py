@@ -138,8 +138,16 @@ class SoftChanges(unittest.TestCase):
 class FrozenCopy(unittest.TestCase):
     def test_every_referenced_file_is_in_the_copy(self):
         with tempfile.TemporaryDirectory() as tmp:
-            dest = Path(tmp).resolve()
-            copy = snapshot.freeze(REPO, dest)
+            borrowed, dest = Path(tmp).resolve() / "borrowed", Path(tmp).resolve() / "copy"
+            slots = re.findall(r'"\$VJ_SHADER_ROOT/([^"]+\.fs)"', (HERE / "looks.json").read_text())
+            for slot in slots:
+                (borrowed / slot).parent.mkdir(parents=True, exist_ok=True)
+                (borrowed / slot).touch()
+            with mock.patch.object(snapshot.build, "SHADER_ROOT", str(borrowed)):
+                copy = snapshot.freeze(REPO, dest)
+            for slot in slots:
+                with self.subTest(borrowed=slot):
+                    self.assertTrue((dest / "external" / (borrowed / slot).relative_to("/")).exists())
             refs = re.findall(r'"([^"]+\.fs)"', (copy / "looks.json").read_text())
             if (copy / "out" / "Show.magic").exists():
                 refs += [n.get("isfFilename") for n in snapshot.m.read(str(copy / "out" / "Show.magic")).iter("Node")

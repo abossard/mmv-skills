@@ -5,6 +5,7 @@ import re
 import shutil
 from pathlib import Path
 
+import build
 import magicproj as m
 
 m.MAGIC_PREFS = ""                  # Magic's preferences file holds a secret: the library must not read it
@@ -44,8 +45,9 @@ def freeze(repo, dest):
     looks = copy / "looks.json"
     text = looks.read_text()
     for slot in set(re.findall(r'"([^"]+\.fs)"', text)):
-        target = moved(show / slot)
-        if os.path.isabs(slot):
+        source = slot.replace(build.ROOT_KEY, build.SHADER_ROOT + "/")
+        target = moved(show / source)
+        if os.path.isabs(source):
             text = text.replace(json.dumps(slot), json.dumps(str(target)))
     looks.write_text(text)
 
