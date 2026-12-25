@@ -1,7 +1,8 @@
 /*{
   "ISFVSN": "2.0",
-  "DESCRIPTION": "Turns a borrowed full-colour picture into main and accent light by brightness. The black point follows the picture's own average, so bright sources keep dark space. Variant: 0 main mids with accent highlights, 1 swapped, 2 contour lines, 3 three flat tones. ParamA black point, ParamB accent share. Kick: opens the blacks. Hat: accent gain. Energy: overall gain. Tension: closes the blacks. Drop: white on the highlights.",
-  "CATEGORIES": ["Modifier"],
+  "DESCRIPTION": "Turns a borrowed full-colour picture into main and accent light by brightness. The black point follows the picture's own average, so bright sources keep dark space. Variant: 0 main mids with accent highlights, 1 swapped, 2 contour lines, 3 three flat tones. ParamA black point, ParamB accent share. Kick: opens the blacks. Hat: accent gain. Energy: overall gain. Tension: closes the blacks. Drop: holds the light back where the grade lifts it, so shapes keep their tones; a little white on the brightest cores.",
+  "CREDIT": "mmv-skills",
+  "CATEGORIES": ["modify"],
   "INPUTS": [
     {"NAME": "inputImage", "TYPE": "image"},
     {"NAME": "Beat", "TYPE": "float", "DEFAULT": 0, "MIN": 0, "MAX": 100000},
@@ -42,7 +43,7 @@ void main() {
         average += IMG_NORM_PIXEL(small, at).r / 16.0;
     }
     float black = clamp(average + 0.08 + (ParamA - 0.5) * 0.8 + 0.15 * Tension - 0.10 * Kick, 0.02, 0.85);
-    float x = smoothstep(black, min(black + 0.6, 1.0), tone(uv));
+    float x = smoothstep(black, min(black + 0.6, 1.0) + 0.25 * Drop, tone(uv));   // at a drop the tops stay apart
 
     float split = mix(0.90, 0.25, ParamB);
     float high = smoothstep(split - 0.15, split + 0.15, x);
@@ -65,8 +66,8 @@ void main() {
         accent = third;
     }
 
-    float gain = 0.75 + 0.25 * Energy;
+    float gain = (0.75 + 0.25 * Energy) * (1.0 - 0.32 * Drop);
     vec2 ink = clamp(vec2(main_light, accent * (1.0 + 0.6 * Hat)) * gain, 0.0, 1.0);
     if (variant > 0.5 && variant < 1.5) ink = ink.yx;
-    gl_FragColor = vec4(ink, clamp(x * high * Drop * 0.35, 0.0, 1.0), 1.0);
+    gl_FragColor = vec4(ink, clamp(x * x * x * x * high * Drop * 0.14, 0.0, 1.0), 1.0);
 }

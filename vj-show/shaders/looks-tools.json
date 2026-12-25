@@ -1,0 +1,13 @@
+[
+  {"id": "aperture", "role": "mask", "file": "shaders/M_aperture.fs", "cost_ms": 0.8, "good_with_families": ["void", "grid", "tunnel", "fractal", "fluid", "particle", "terrain", "optic", "ribbon", "signal"]},
+  {"id": "slats", "role": "mask", "file": "shaders/M_slats.fs", "cost_ms": 0.7, "good_with_families": ["void", "grid", "tunnel", "terrain", "optic", "ribbon"]},
+  {"id": "iris", "role": "mask", "file": "shaders/M_iris.fs", "cost_ms": 0.8, "good_with_families": ["void", "grid", "fractal", "fluid", "particle", "terrain", "optic"]},
+  {"id": "portal", "role": "mask", "file": "shaders/M_portal.fs", "cost_ms": 0.7, "good_with_families": ["void", "grid", "tunnel", "fractal", "particle", "terrain"]},
+  {"id": "shard", "role": "mask", "file": "shaders/M_shard.fs", "cost_ms": 1.1, "good_with_families": ["grid", "tunnel", "fractal", "terrain", "optic", "ribbon"]},
+  {"id": "matte", "role": "mask", "file": "shaders/M_matte.fs", "cost_ms": 0.8, "good_with_families": ["void", "grid", "fractal", "particle", "terrain", "optic", "ribbon"]},
+  {"id": "mirror", "role": "modify", "file": "shaders/F_mirror.fs", "cost_ms": 0.4, "good_with_families": ["grid", "fractal", "fluid", "terrain", "optic", "ribbon"]},
+  {"id": "echo", "role": "modify", "file": "shaders/F_echo.fs", "cost_ms": 1.2, "good_with_families": ["void", "tunnel", "fractal", "fluid", "optic", "ribbon", "signal"]},
+  {"id": "slice", "role": "modify", "file": "shaders/F_slice.fs", "cost_ms": 1.4, "good_with_families": ["grid", "fractal", "fluid", "terrain", "optic", "ribbon", "signal"]},
+  {"id": "tile", "role": "modify", "file": "shaders/F_tile.fs", "cost_ms": 0.9, "good_with_families": ["void", "tunnel", "fractal", "fluid", "terrain", "optic"]},
+  {"id": "zoom", "role": "modify", "file": "shaders/F_zoom.fs", "cost_ms": 0.8, "good_with_families": ["void", "tunnel", "fractal", "fluid", "terrain", "optic", "ribbon"]}
+]

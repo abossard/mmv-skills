@@ -1,7 +1,8 @@
 /*{
   "ISFVSN": "2.0",
   "DESCRIPTION": "Void: one backlit body on a black horizon over dark water. Variant: 0 eclipse, 1 monolith, 2 arches, 3 gate. ParamA body size, ParamB horizon height. Beat: the light source orbits, water travels. Kick: corona brightness. Snare: horizon line length. Hat: glints on the water. Bass: ripple depth. Energy: corona reach. Tension: the body lifts. Drop: one shock ring leaves the body.",
-  "CATEGORIES": ["Generator"],
+  "CREDIT": "mmv-skills",
+  "CATEGORIES": ["void"],
   "INPUTS": [
     {"NAME": "Beat", "TYPE": "float", "DEFAULT": 0, "MIN": 0, "MAX": 100000},
     {"NAME": "Kick", "TYPE": "float", "DEFAULT": 0, "MIN": 0, "MAX": 1},

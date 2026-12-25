@@ -59,7 +59,7 @@ Chapter lights (SOLO 1 to 7): The light that is on shows the chapter. A push doe
 | Problem | Do this |
 | --- | --- |
 | The picture must go away now | Push **BLACK**. Or pull the **master fader** down. |
-| The picture is too wild | Push **SAFE**. Goes to the calm look 0 (void_horizon) in 4 beats. If a change runs, it starts after that change. |
+| The picture is too wild | Push **SAFE**. Goes to the calm look 29 (void_fold_wheel) in 4 beats. If a change runs, it starts after that change. |
 | This look must stay | Push **HOLD**. |
 | The director stopped or does strange things | Push **Control+C** in its terminal. Pull the **master fader** down first if the picture must stay dark: BLACK ends and the brightness goes to 100 %. The look stays. Then run `.venv/bin/python vj-show/director.py run`. |
 

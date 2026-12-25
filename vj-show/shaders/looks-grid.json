@@ -1,0 +1,9 @@
+[
+  {"id": "grid_lattice", "family": "grid", "file": "shaders/G_grid_lattice.fs", "chapters": ["Blueprint", "Descent", "Overload"], "cost_ms": 3.2, "note": "Source rows fire beams that cross. Variant 0 lattice, 1 floor fans, 2 parallel weave, 3 convergence. In Overload use 0 or 2."},
+  {"id": "grid_colonnade", "family": "grid", "file": "shaders/G_grid_colonnade.fs", "chapters": ["Descent", "Overload"], "cost_ms": 3.2, "note": "Hall in one-point perspective with a far door. Variant 0 colonnade, 1 floor bars, 2 arcade, 3 hanging rails."},
+  {"id": "grid_cube", "family": "grid", "file": "shaders/G_grid_cube.fs", "chapters": ["Blueprint", "Descent"], "cost_ms": 1.2, "note": "Volume of points with a scan plane. Variant 0 cube, 1 slab, 2 tower, 3 sphere. 2 and 3 are the sparse ones."},
+  {"id": "terrain_ridges", "family": "terrain", "file": "shaders/G_terrain_ridges.fs", "chapters": ["Horizon"], "cost_ms": 2.3, "note": "Ridge-line mountain that travels to the viewer. Variant 0 massif, 1 valley, 2 summit, 3 range."},
+  {"id": "terrain_strata", "family": "terrain", "file": "shaders/G_terrain_strata.fs", "chapters": ["Horizon"], "cost_ms": 1.7, "note": "Backlit land layers. Variant 0 dunes under a central disc, 1 peaks under a small disc on the left, 2 forest with no disc, 3 mesas before a giant disc."},
+  {"id": "terrain_contour", "family": "terrain", "file": "shaders/G_terrain_contour.fs", "chapters": ["Horizon"], "cost_ms": 2.7, "note": "Stacked contour mountain, one lit level per beat. Variant 0 island, 1 twin peaks, 2 crater, 3 long ridge."},
+  {"id": "terrain_scan", "family": "terrain", "file": "shaders/G_terrain_scan.fs", "chapters": ["Horizon"], "cost_ms": 3.8, "note": "Point-cloud land flight with one scan front per bar. Variant 0 valley, 1 mountain, 2 swell, 3 rift."}
+]

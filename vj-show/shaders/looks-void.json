@@ -1,0 +1,6 @@
+[
+  {"id": "void_pendulum", "family": "void", "file": "shaders/G_void_pendulum.fs", "chapters": ["Arrival", "Blueprint", "Afterglow"], "cost_ms": 2.9, "note": "Hanging points of light. Variants: rail in depth, two loose strings, fan from one pin, row that draws a wave. V1 is the sparsest: use it for Arrival and Afterglow."},
+  {"id": "void_orrery", "family": "void", "file": "shaders/G_void_orrery.fs", "chapters": ["Arrival", "Blueprint", "Afterglow"], "cost_ms": 2.3, "note": "Rings in precession around a dark body. Variants: armillary, square gimbals, one plane of nine rings, three orbits. V2 is the brightest."},
+  {"id": "void_beacons", "family": "void", "file": "shaders/G_void_beacons.fs", "chapters": ["Arrival", "Blueprint", "Afterglow"], "cost_ms": 1.6, "note": "Lamps with shafts in haze; the light walks one lamp each beat. Variants: ring, one row, two facing rows, colonnade."},
+  {"id": "optic_caustic", "family": "optic", "file": "shaders/G_optic_caustic.fs", "chapters": ["Arrival", "Descent"], "cost_ms": 2.8, "note": "Straight rays that draw a curve of light. Variants: heart-shaped mirror caustic, threefold caustic, leaning comet, sideways cusp."}
+]

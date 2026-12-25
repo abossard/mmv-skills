@@ -1,0 +1,8 @@
+[
+  {"id": "ribbon_silk", "family": "ribbon", "file": "shaders/G_ribbon_silk.fs", "chapters": ["Organism", "Horizon"], "cost_ms": 0.9, "note": "Silk of fine threads twisting in depth. Variants: sheet, braid, ring, three strips."},
+  {"id": "ribbon_loom", "family": "ribbon", "file": "shaders/G_ribbon_loom.fs", "chapters": ["Organism", "Horizon", "Afterglow"], "cost_ms": 3.2, "note": "String sculpture turning in depth. Variants: waisted drum, fan, saddle, lying drum (densest)."},
+  {"id": "ribbon_hose", "family": "ribbon", "file": "shaders/G_ribbon_hose.fs", "chapters": ["Organism", "Afterglow"], "cost_ms": 1.5, "note": "Knotted hose drawn by contour lines, front loops hide back loops. Sparse. Variants: trefoil, five loops, coil, wide curls."},
+  {"id": "signal_data", "family": "signal", "file": "shaders/G_signal_data.fs", "chapters": ["Blueprint", "Overload"], "cost_ms": 1.0, "note": "Sound written as rows of code, fills in after load. Sparse at rest. Variants: columns, strip, page of code, floor and ceiling."},
+  {"id": "signal_dial", "family": "signal", "file": "shaders/G_signal_dial.fs", "chapters": ["Blueprint"], "cost_ms": 2.5, "note": "Sound written around a turning dial, sparse, fills in over 16 beats. Variants: tilted dial, three tiers, tilted crown, half dial."},
+  {"id": "signal_matrix", "family": "signal", "file": "shaders/G_signal_matrix.fs", "chapters": ["Blueprint", "Overload"], "cost_ms": 2.1, "note": "Huge dot-matrix waveform, fills in after load. Variants: mirrored, giant disc crown, giant ring, two facing waves."}
+]

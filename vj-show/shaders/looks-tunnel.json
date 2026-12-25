@@ -1,0 +1,7 @@
+[
+  {"id": "tunnel_portals", "family": "tunnel", "file": "shaders/G_tunnel_portals.fs", "chapters": ["Descent", "Overload"], "cost_ms": 3.2, "note": "Lit portals pass one per beat. Variants: square gates, arches, hexagons, triangles."},
+  {"id": "tunnel_cells", "family": "tunnel", "file": "shaders/G_tunnel_cells.fs", "chapters": ["Descent", "Overload"], "cost_ms": 1.5, "note": "Round tube of cells with a ring of light on each kick. Variants: honeycomb, data rows, diamond screw, light dashes."},
+  {"id": "tunnel_towers", "family": "tunnel", "file": "shaders/G_tunnel_towers.fs", "chapters": ["Descent", "Overload"], "cost_ms": 1.5, "note": "Climb between window towers toward the sky. Variants: square shaft, slot canyon, twin towers, six-sided well."},
+  {"id": "fractal_veins", "family": "fractal", "file": "shaders/G_fractal_veins.fs", "chapters": ["Overload"], "cost_ms": 3.2, "note": "Branching tree of light with a pulse on each kick, no two branches alike. Variants: tree, six-arm crystal, two side trees, grove."},
+  {"id": "fractal_blocks", "family": "fractal", "file": "shaders/G_fractal_blocks.fs", "chapters": ["Overload"], "cost_ms": 2.2, "note": "Block sculpture with side faces that splits more during a build. Variants: monument, skyline, temple, two monoliths."}
+]

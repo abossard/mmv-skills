@@ -1,0 +1,8 @@
+[
+  {"id": "fluid_ink", "family": "fluid", "file": "shaders/G_fluid_ink.fs", "chapters": ["Organism", "Afterglow"], "cost_ms": 2.89, "note": "Ink plumes, one launch each 8 beats. Variant: 0 rising plume, 1 two jets, 2 bloom, 3 three columns. Black 0.77 to 0.94."},
+  {"id": "fluid_corona", "family": "fluid", "file": "shaders/G_fluid_corona.fs", "chapters": ["Organism", "Afterglow"], "cost_ms": 2.33, "note": "Boiling star edge with plasma loops. Variant: 0 giant limb, 1 whole star, 2 side limb, 3 two stars. Black 0.73 to 0.90."},
+  {"id": "fluid_iris", "family": "fluid", "file": "shaders/G_fluid_iris.fs", "chapters": ["Organism"], "cost_ms": 1.73, "note": "Living iris, the pupil closes in a build. Variant: 0 fibres, 1 coral lines, 2 vortex, 3 giant cut iris. Black 0.68 to 0.81."},
+  {"id": "particle_accretion", "family": "particle", "file": "shaders/G_particle_accretion.fs", "chapters": ["Organism", "Horizon"], "cost_ms": 2.63, "note": "Orbiting grains around a dark body. Variant: 0 accretion ring, 1 spiral galaxy, 2 ringed planet, 3 crossed rings. Black 0.70 to 0.90."},
+  {"id": "particle_dust", "family": "particle", "file": "shaders/G_particle_dust.fs", "chapters": ["Arrival", "Organism"], "cost_ms": 2.1, "note": "Sparse dust around one thread. Variant: 0 horizon, 1 pillar, 2 halo, 3 river. Black 0.78 to 0.95."},
+  {"id": "particle_embers", "family": "particle", "file": "shaders/G_particle_embers.fs", "chapters": ["Arrival", "Horizon"], "cost_ms": 1.85, "note": "Ember columns over a mirror floor. Variant: 0 fan, 1 falling curtain, 2 dark gate, 3 crown. Black 0.76 to 0.96."}
+]
