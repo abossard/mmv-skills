@@ -3,7 +3,7 @@
 Borrowed material that passed a look test through the show chain. Data for tools: `vj-show/pool.json`.
 
 - Generators: 25 (18 keep, 7 reserve). Modifiers: 23. Masks and matte sources: 8.
-- Path prefixes: `magic:` = `/Applications/Magic.app/Contents/MacOS/`, `lib:` = `/Library/Graphics/ISF/`, `syn:` = `/Users/abossard/Desktop/projects/synesthesia-visuals/magic/`. Other paths start at the repo root.
+- Path prefixes: `magic:` = `/Applications/Magic.app/Contents/MacOS/`, `lib:` = `/Library/Graphics/ISF/`, `syn:` = the borrowed shader folder: `VJ_SHADER_ROOT`, or else `synesthesia-visuals/magic` next to the repository. Other paths start at the repo root.
 - Keep: fits a normal look. Reserve: heavy or with a visible weakness.
 - GPU ms: that shader alone at 1920x1080, M1 Max, headless, while Magic ran. A generator also needs `F_Ink` (0.34 ms) and `S_Grade`.
 - Looks were judged from stills on a fixed fake song, not in Magic and not on live sound.

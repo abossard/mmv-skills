@@ -1,6 +1,6 @@
 /*{
   "ISFVSN": "2.0",
-  "DESCRIPTION": "Fluid: a living iris, a ring of slow organic matter around a black pupil. Variant: 0 fibres, 1 coral reaction lines, 2 vortex that drains inward, 3 giant iris cut by the screen edge. ParamA pupil size, ParamB ring size. Beat: the matter flows outward, the gaze drifts over 32 beats. Kick: light on the pupil edge. Snare: the middle collar lights. Hat: glints in the ring. Bass: the matter churns. Tension: the pupil closes and the ring dims. Drop: the pupil snaps wide and a ring of light leaves the eye.",
+  "DESCRIPTION": "Fluid: a living iris, a ring of slow organic matter around a black pupil. Variant: 0 fibres, 1 coral reaction lines, 2 vortex that drains inward, 3 giant iris cut by the screen edge. ParamA pupil size, ParamB ring size. Beat: the matter flows outward, the gaze drifts over 32 beats. Kick: the iris lights up, most on the pupil edge. Snare: the middle collar lights. Hat: glints in the ring. Bass: the matter churns. Tension: the pupil closes and the ring dims. Drop: the pupil snaps wide and a ring of light leaves the eye.",
   "CREDIT": "mmv-skills",
   "CATEGORIES": ["fluid"],
   "INPUTS": [
@@ -103,7 +103,7 @@ void main() {
                    + collar * Snare * (0.5 + ridge);
         }
 
-        float level_of = (1.0 - 0.5 * tension) * (1.0 - 0.25 * giant);
+        float level_of = (1.0 - 0.5 * tension) * (1.0 - 0.25 * giant) * (0.7 + 0.6 * Kick);
         light.r += matter * soft * level_of * (shape > 0.5 && shape < 1.5 ? 0.75 : 1.0);
         light.g += accent * soft * level_of * (shape > 0.5 && shape < 1.5 ? 0.75 : 1.0);
         light.b += collar * soft * Snare * 0.22;

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build vj-show/out/Show.magic from looks.json: the chain of DESIGN.md.
 
-    python3 vj-show/build.py [--open] [--size 1920x1080] [--out FILE] [--looks FILE] [--words FILE] [--probe]
+    python3 vj-show/build.py [--open] [--size 1920x1080] [--out FILE] [--looks FILE] [--probe]
 
 --open also opens the project in the running Magic, restarts Magic's audio output device and checks that Magic
 hears BlackHole. Use it for every open: after each open Magic has no audio values until that restart.
@@ -26,6 +26,10 @@ import magicproj as m  # noqa: E402
 m.MAGIC_PREFS = ""                  # Magic's preferences file holds a secret: the library must not read it
 
 SHADERS = os.path.join(HERE, "shaders")
+# Borrowed shaders are not in this repository. looks.json and pool.json name them from this folder.
+ROOT_KEY = "$VJ_SHADER_ROOT/"
+SHADER_ROOT = os.path.abspath(os.environ.get("VJ_SHADER_ROOT")
+                              or os.path.join(HERE, "..", "..", "synesthesia-visuals", "magic"))
 WORDS_STREAM = "VJ Words"           # the Syphon server of words.py
 AUDIO_DEVICE = "BlackHole 2ch"
 MIDI_DEVICE = "MIDI Mix"
@@ -37,13 +41,17 @@ MIN_LEVEL = 0.001                   # under this /vj/level means Magic hears not
 # up (its last item, Restart Output Device), return.
 RESTART_KEYS = (125, 125, 124, 126, 36)
 PALETTE = {"Main": (1.0, 0.42, 0.16), "Accent": (0.08, 0.5, 1.0)}
+# The further colours of S_Grade and how much of them it uses. These start values give the two colour picture.
+GRADE_COLOURS = dict(PALETTE, Main2=PALETTE["Main"], Accent2=PALETTE["Accent"], Bg=(0.0, 0.0, 0.0))
+GRADE_MIX = ("Spread", "Shade", "Pastel")
 PROBE = ["Alive", "Beat", "Bpm", "Kick", "Snare", "Hat", "Bass", "Energy", "DeckA", "DeckB", "XfadeLate", "Level",
          "PowerA", "PowerB", "Dim", "Black"]
 
 # Shader input (lower case, no spaces) -> Global. A look gets all of them; the grade keeps its own knobs.
 AUDIO_LINKS = {n.lower(): n for n in ["Beat", "Kick", "Snare", "Hat", "Bass", "Energy", "Tension", "Drop"]}
 LOOK_LINKS = dict(AUDIO_LINKS, parama="ParamA", paramb="ParamB")
-GRADE_LINKS = dict(AUDIO_LINKS, **{(n + c).lower(): n + c for n in PALETTE for c in "RGB"})
+GRADE_LINKS = dict(AUDIO_LINKS, **{(n + c).lower(): n + c for n in GRADE_COLOURS for c in "RGB"},
+                   **{n.lower(): n for n in GRADE_MIX})
 
 
 # --- Globals (data) ----------------------------------------------------------
@@ -69,8 +77,10 @@ def audio_globals():
         out += [(name + "Raw", 0, band + rng, []),
                 calc(name + "Peak", "max(%sRaw, y*exp(-Dt/8), 0.05)" % name),
                 calc(name + "Avg", follow(name + "Raw", 0.15)),
-                calc(name, "max(min(max((%sRaw - %sAvg*1.1)/max(%sPeak, 0.05)*3, 0), 1), y*exp(-Dt/%g))"
-                     % (name, name, name, decay))]
+                calc(name + "Hit", "max(min(max((%sRaw - %sAvg*1.1)/max(%sPeak, 0.05)*3, 0), 1), y*exp(-Dt/%g))"
+                     % (name, name, name, decay)),
+                # a hit rises over 30 ms: a rise in one frame is a jump in the picture
+                calc(name, "min(%sHit, y + Dt/0.03)" % name)]
     for name, source, level, seconds in (("Bass", band + "20-80 Hz", 0.05, 0.08),
                                          ("Energy", "audio:Source 0:Volume", 0.1, 0.5)):
         out += [(name + "Raw", 0, source, []),
@@ -103,13 +113,11 @@ def director_globals(looks):
             ("Words", "words", "if (Alive > 0.5, {0}, max(0, y - Dt))"),
             ("Xfade", "xfade", "if (Alive > 0.5, {0}, if (y < 0.5, max(0, y - Dt/4), min(1, y + Dt/4)))")):
         out += [osc(name + "In", address), calc(name, expr.format(name + "In"))]
-    for name, rgb in PALETTE.items():
-        for c, v in zip("RGB", rgb):
-            out += [osc(name + c + "In", name.lower() + c), calc(name + c, "if (Ever > 0.5, %s%sIn, %g)" % (name, c, v), v)]
+    for name, address, v in ([(n + c, n.lower() + c, v) for n, rgb in GRADE_COLOURS.items() for c, v in zip("RGB", rgb)]
+                             + [(n, n.lower(), 0) for n in GRADE_MIX]):
+        out += [osc(name + "In", address), calc(name, "if (Ever > 0.5, %sIn, %g)" % (name, v), v)]
     # XfadeLate is one frame behind Power, so a deck is running before it shows
-    # /vj/line counts the lyric lines the director wrote to the words file
     out += [calc("XfadeLate", "Xfade"), osc("Mode", "mode"), osc("WordMode", "wordMode"),
-            osc("LineIn", "line"), calc("LineLag", "LineIn"), calc("Reload", "if (LineIn != LineLag, 1, 0)"),
             osc("VariantA", "variantA"), osc("VariantB", "variantB")]
     for deck, shown in (("A", "Xfade < 0.999"), ("B", "Xfade > 0.001")):
         out += [osc("Deck%sIn" % deck, "deck" + deck),
@@ -137,7 +145,8 @@ def variant_global(n):
 
 def steps(slot):
     """A looks.json slot -> [(module name, ISF path or None, params)].
-    slot: ISF path (relative to vj-show), bundled module name, {"module", "params"}, or a list of these."""
+    slot: ISF path (relative to vj-show, or from the borrowed shader folder with ROOT_KEY), bundled module name,
+    {"module", "params"}, or a list of these."""
     if not slot:
         return []
     if isinstance(slot, list):
@@ -145,9 +154,31 @@ def steps(slot):
     if isinstance(slot, dict):
         return [(name, isf, slot.get("params", {})) for name, isf, _ in steps(slot["module"])]
     if slot.endswith(".fs"):
+        if slot.startswith(ROOT_KEY):
+            slot = os.path.join(SHADER_ROOT, slot[len(ROOT_KEY):])
         path = os.path.normpath(os.path.join(HERE, slot))
         return [(os.path.splitext(os.path.basename(path))[0], path, {})]
     return [(slot, None, {})]
+
+
+def absent(look):
+    """Whether the generator file of a look is not on this machine."""
+    isf = steps(look["generator"])[0][1]
+    return bool(isf) and not os.path.isfile(isf)
+
+
+def stand_ins(looks):
+    """A look whose file is not here is skipped, but keeps its number: the director counts the looks of looks.json.
+    -> ({number: the look that shows instead}, the one message or [])."""
+    here = [look for look in looks if not absent(look)]
+    gone = {n: look for n, look in enumerate(looks) if absent(look)}
+    if not gone:
+        return {}, []
+    if not here:
+        raise ValueError("no look has its shader files: set VJ_SHADER_ROOT")
+    shown = {n: next((x for x in here if x["family"] == look["family"]), here[0]) for n, look in gone.items()}
+    return shown, ["%d looks skipped, their shaders are not under %s (set VJ_SHADER_ROOT). Their numbers show another "
+                   "look: %s" % (len(gone), SHADER_ROOT, ", ".join(look["id"] for look in gone.values()))]
 
 
 def look_steps(look, n=0):
@@ -215,16 +246,17 @@ def word_style():
 
 # --- Project -----------------------------------------------------------------
 
-def build(looks, size=(1920, 1080), words="", probe=False):
+def build(looks, size=(1920, 1080), probe=False):
     """-> (project root, notes)."""
     b = m.Builder(syphon="VJ", size=size, fps=60, audio_device=AUDIO_DEVICE, osc_in=OSC_IN)
     show, mix = b.scene("Show"), b.scene("Stage")
-    notes, scenes, variants = [], [], []
+    scenes, variants = [], []
+    shown, notes = stand_ins(looks)
     for n, look in enumerate(looks):
         if look["id"] in m.modules_v3():          # Magic would draw that module instead of the scene
             raise ValueError("look id %r is a module name" % look["id"])
         s = b.scene(look["id"])
-        chain, missing = look_steps(look, n)
+        chain, missing = look_steps(shown.get(n, look), n)
         notes += missing
         prev = None
         for name, isf, values in chain:
@@ -245,14 +277,11 @@ def build(looks, size=(1920, 1080), words="", probe=False):
     picture = mix.node("S_Transition", {"Progress": ("global:XfadeLate",), "Mode": ("global:Mode",)},
                        inputs=decks, isf=transition)
     # Words go in before the grade, so they are light of the same palette. W_words reads textImage: the stream of
-    # words.py, and under it the plain lyric line of the words file (a bundled module draws its inputs over each
-    # other, the first on top).
+    # words.py.
     stream = mix.node("SyphonClient", {"Server": WORDS_STREAM})
-    text = mix.node("TextFile", {"File": words, "Reload": ("global:Reload",), "Font": "Avenir Next", "Size": 9})
-    both = mix.node("ColorRGB", {c: 1 for c in ("Red", "Green", "Blue", "Alpha")}, inputs=[stream, text])
     shader = os.path.join(SHADERS, "W_words.fs")
     links = dict(LOOK_LINKS, wordlevel="Words", wordmode="WordMode")
-    picture = mix.node("W_words", dict(linked(shader, links), **word_style()), inputs=[picture, both], isf=shader)
+    picture = mix.node("W_words", dict(linked(shader, links), **word_style()), inputs=[picture, stream], isf=shader)
     grade = os.path.join(SHADERS, "S_Grade.fs")
     if os.path.isfile(grade):
         picture = mix.node("S_Grade", linked(grade, GRADE_LINKS), inputs=[picture], isf=grade)
@@ -375,8 +404,9 @@ def update_manual():
     """MANUAL.md follows each build of the show. manual.py needs the packages of .venv."""
     venv = os.path.join(HERE, "..", ".venv", "bin", "python")
     python = venv if os.path.exists(venv) else sys.executable
-    if subprocess.run([python, os.path.join(HERE, "manual.py")]).returncode:
-        print("note: MANUAL.md is not up to date")
+    done = subprocess.run([python, os.path.join(HERE, "manual.py")], stderr=subprocess.PIPE, text=True)
+    if done.returncode:             # before setup.sh, the packages are not there yet
+        print("note: MANUAL.md is not up to date: %s" % (done.stderr.strip().splitlines() or ["manual.py failed"])[-1])
 
 
 def main(argv=None):
@@ -384,19 +414,14 @@ def main(argv=None):
     ap.add_argument("--size", default="1920x1080", type=m.parse_size)
     ap.add_argument("--out", default=os.path.join(HERE, "out", "Show.magic"))
     ap.add_argument("--looks", default=os.path.join(HERE, "looks.json"))
-    ap.add_argument("--words", default=os.path.join(HERE, "out", "line.txt"), help="the director's lyric line")
     ap.add_argument("--probe", action="store_true")
     ap.add_argument("--open", action="store_true", help="open in Magic and restart its audio output")
     a = ap.parse_args(argv)
     with open(a.looks, encoding="utf-8") as f:
         looks = json.load(f)["looks"]
-    words, out = os.path.abspath(a.words), os.path.abspath(a.out)
-    for path in (words, out):
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-    if not os.path.exists(words):
-        with open(words, "w", encoding="utf-8") as f:
-            f.write("\n")
-    root, notes = build(looks, a.size, words, a.probe)
+    out = os.path.abspath(a.out)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    root, notes = build(looks, a.size, a.probe)
     for note in notes:
         print("note:", note)
     problems = m.check(root, os.path.dirname(out))

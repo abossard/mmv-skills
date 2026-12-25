@@ -154,6 +154,8 @@ def table(head, rows):
 
 def thumb(look, n):
     """Path of the thumbnail of a look."""
+    if build.absent(look):          # this machine cannot draw it: the committed picture stays
+        return next(iter(sorted(THUMBS.glob(look["id"] + "-*.jpg"))), THUMBS / (look["id"] + ".jpg"))
     digest = hashlib.sha1()
     for name, isf, values in build.look_steps(look, n)[0] + build.steps("shaders/S_Grade.fs"):
         digest.update((build.read_isf(isf) if isf else name).encode())

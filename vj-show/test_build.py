@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import unittest
+from unittest import mock
 
 import moderngl
 import numpy as np
@@ -21,24 +22,26 @@ m = build.m
 W, H = 320, 180
 with open(os.path.join(HERE, "looks.json"), encoding="utf-8") as f:
     LOOKS = json.load(f)["looks"]
+HERE_LOOKS = [look for look in LOOKS if not build.absent(look)]   # borrowed shaders can be missing
 
 
 class Project(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.root, cls.notes = build.build(LOOKS, (1280, 720), "/tmp/words.txt")
+        cls.root, cls.notes = build.build(LOOKS, (1280, 720))
 
     def test_no_errors_and_one_scene_per_look(self):
         self.assertEqual([msg for level, msg in m.check(self.root) if level == "error"], [])
         self.assertEqual([s.get("name") for s in m.scenes(self.root)], ["Show", "Stage"] + [x["id"] for x in LOOKS])
         self.assertEqual(len({x["id"] for x in LOOKS}), len(LOOKS))
-        self.assertEqual(self.notes, [])
+        self.assertEqual(self.notes, build.stand_ins(LOOKS)[1])
         self.assertFalse({s.get("name") for s in m.scenes(self.root)} & set(m.modules_v3()))
 
     def test_every_design_address_is_linked(self):
         linked = {iv.get("featureString") for iv in self.root.iter("InputValue")}
         names = "alive beat bpm deckA deckB xfade mode tension drop paramA paramB variantA variantB " \
-                "mainR mainG mainB accentR accentG accentB dim black words line wordMode"
+                "mainR mainG mainB accentR accentG accentB dim black words wordMode " \
+                "main2R main2G main2B accent2R accent2G accent2B bgR bgG bgB spread shade pastel"
         self.assertEqual({"/vj/" + n for n in names.split()} - linked, set())
         self.assertEqual([(s["port"], s["message"]) for s in m.osc_senders(self.root)],
                          [("8001", "/vj/fps"), ("8001", "/vj/level")])
@@ -53,7 +56,7 @@ class Project(unittest.TestCase):
         self.assertEqual(sources["MidiBlack"], "midi:MIDI:Note Velocity:7")
 
     def test_a_borrowed_shader_is_inked_and_mapped(self):
-        for look in [x for x in LOOKS if "map" in x]:
+        for look in [x for x in HERE_LOOKS if "map" in x]:
             with self.subTest(look["id"]):
                 chain, notes = build.look_steps(look, 7)
                 self.assertEqual((notes, chain[1][0]), ([], "F_Ink"))
@@ -64,6 +67,13 @@ class Project(unittest.TestCase):
         chain, notes = build.look_steps({"id": "x", "generator": "shaders/G_none.fs", "mask": "shaders/M_none.fs"})
         self.assertEqual([name for name, _, _ in chain], ["Solid Color"])
         self.assertEqual(len(notes), 2)
+        with mock.patch.object(build, "SHADER_ROOT", "/nowhere"):
+            root, notes = build.build(LOOKS, (1280, 720))
+            gone = [look["id"] for look in LOOKS if build.absent(look)]
+        self.assertEqual([s.get("name") for s in m.scenes(root)], ["Show", "Stage"] + [x["id"] for x in LOOKS])
+        self.assertEqual((len(notes), "VJ_SHADER_ROOT" in notes[0]), (1, True))
+        self.assertTrue(gone and all(name in notes[0] for name in gone))
+        self.assertEqual([msg for level, msg in m.check(root) if level == "error"], [])
 
 
 # --- shaders -----------------------------------------------------------------
@@ -130,6 +140,24 @@ def worst_flash_rate(frames, fps):
     return worst
 
 
+def flash_area(frames, fps):
+    """Largest share of the picture that rises and falls by 0.1 or more over three times within any one second,
+    in blocks of 4x4 pixels: ITU-R BT.1702 allows 25 %."""
+    series = np.array([luminance(f).reshape(H // 4, 4, W // 4, 4).mean(axis=(1, 3)) for f in frames])
+    low, high = series[0].copy(), series[0].copy()
+    up = np.zeros(series[0].shape, bool)
+    rises = np.zeros(series.shape, int)
+    for i, v in enumerate(series):
+        low, high = np.minimum(low, v), np.maximum(high, v)
+        rise, fall = ~up & (v >= low + 0.1), up & (v <= high - 0.1)
+        high, low = np.where(rise, v, high), np.where(fall, v, low)
+        up = (up | rise) & ~fall
+        rises[i] = rise
+    count = np.cumsum(rises, axis=0)
+    before = np.concatenate([np.zeros_like(count[:fps]), count[:-fps]])
+    return float((count - before > 3).mean(axis=(1, 2)).max())
+
+
 def blink(t, hz):
     return int(t * hz * 2) % 2 == 1
 
@@ -153,6 +181,13 @@ def strobes():
     out["red 8 Hz"] = lambda t: area(t, 8, full, (255, 0, 0))
     out["dim to mid 9 Hz"] = lambda t: flat(170 if blink(t, 9) else 60)
     out["random tiles 15 Hz"] = lambda t: np.dstack([noise[int(t * 15) % 64]] * 3)
+    # every block keeps its mean light, so only the area of the flash shows these
+    for size in (20, 8):
+        squares = (xx // size + yy // size) % 2 == 0
+        out["%d px squares swap 10 Hz" % size] = lambda t, m=squares: area(t, 10, m) | area(t, 10, ~m, phase=True)
+    # a bright ground that dims as a whole while one half of it flashes
+    out["bright ground, half and whole in turn"] = lambda t: flat(
+        230 if blink(t, 2.5) else 120) if blink(t, 0.5) else area(t, 6, left, (255, 200, 220)) | flat(90)
     return out
 
 
@@ -175,6 +210,7 @@ class Safety(unittest.TestCase):
         return [shader(source(i / fps)) for i in range(int(seconds * fps))]
 
     def test_no_strobe_gets_more_than_three_flashes_a_second(self):
+        """In every region, and on no more than a quarter of the picture."""
         for name, source in strobes().items():
             for fps in (60, 30):
                 with self.subTest(name, fps=fps):
@@ -182,8 +218,9 @@ class Safety(unittest.TestCase):
                     shader = Shader(self.ctx, "S_Safety", fps)
                     out = [shader(f) for f in frames]
                     if "30 Hz" not in name or fps == 60:
-                        self.assertGreater(worst_flash_rate(frames, fps), 3)
+                        self.assertTrue(worst_flash_rate(frames, fps) > 3 or flash_area(frames, fps) > 0.25)
                     self.assertLessEqual(worst_flash_rate(out, fps), 3)
+                    self.assertLessEqual(flash_area(out, fps), 0.25)
 
     def test_under_the_limit_the_picture_is_untouched(self):
         for name, source in {"motion": moving, "2 Hz": lambda t: flat(255 if blink(t, 2) else 0)}.items():

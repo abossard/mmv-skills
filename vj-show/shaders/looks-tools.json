@@ -9,5 +9,6 @@
   {"id": "echo", "role": "modify", "file": "shaders/F_echo.fs", "cost_ms": 1.2, "good_with_families": ["void", "tunnel", "fractal", "fluid", "optic", "ribbon", "signal"]},
   {"id": "slice", "role": "modify", "file": "shaders/F_slice.fs", "cost_ms": 1.4, "good_with_families": ["grid", "fractal", "fluid", "terrain", "optic", "ribbon", "signal"]},
   {"id": "tile", "role": "modify", "file": "shaders/F_tile.fs", "cost_ms": 0.9, "good_with_families": ["void", "tunnel", "fractal", "fluid", "terrain", "optic"]},
+  {"id": "pulse", "role": "modify", "file": "shaders/F_pulse.fs", "cost_ms": 0.1, "good_with_families": ["tunnel"]},
   {"id": "zoom", "role": "modify", "file": "shaders/F_zoom.fs", "cost_ms": 0.8, "good_with_families": ["void", "tunnel", "fractal", "fluid", "terrain", "optic", "ribbon"]}
 ]

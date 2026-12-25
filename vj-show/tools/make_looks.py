@@ -21,7 +21,7 @@ for f in sorted(glob.glob(P + 'shaders/G_*.fs')):          # written, but not ye
         looks.append(look(id, family, rel, CH[family], 3.0, "vj-show", "own"))
 TOOL = {"BetterBitWheel": ("fold_wheel", "F_fold", None), "IM-PlatonicSolidsFinal": ("solids", None, "M_aperture"),
         "IM-Fold-V3-Final": ("fold_blocks", None, None), "IM-XOR-Circle-Advance": ("xor_rings", "F_zoom", None),
-        "IM-RayLab": ("raylab", None, None), "IM-RayTunnel-Metal": ("metal", None, None),
+        "IM-RayLab": ("raylab", "F_pulse", None), "IM-RayTunnel-Metal": ("metal", None, None),
         "IM-TRUNCHAN-tran-Voroni-FINAL-RELEASE": ("voronoi", None, "M_shard"),
         "IM-LOPYFrac3D-Ortho": ("lopy", "F_mirror", None), "LiquidE": ("liquid_burst", None, "M_iris"),
         "LiquidC": ("liquid_c", "F_warp", None), "LiquidA": ("liquid_a", "F_slice", None),
@@ -35,7 +35,7 @@ for i in json.load(open(P + 'pool.json'))["items"]:
     if i["role"] != "generator" or i["tier"] != "keep":
         continue
     name, mod, mask = TOOL[i["name"]]
-    path = i["path"] if i["path"].startswith("/") else "../" + i["path"]
+    path = i["path"] if i["path"].startswith("$VJ_SHADER_ROOT/") else "../" + i["path"]
     mapping = {k: "Variant: 6 to 12" if v == "Variant: 6, 8, 10, 12" else v for k, v in i.get("map", {}).items()}
     more = dict(map=mapping, commercial=i["commercial"])
     if i.get("settings"):

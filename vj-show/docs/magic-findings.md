@@ -62,3 +62,16 @@ The steady picture was the same before and 3 s after the strobe.
 - At load 128, two looks that were each more than 5 ms fell to 25 to 50 fps in a transition. They are not in `looks.json` now.
 - A look must stay under 5 ms of GPU time. `looks.json` holds the estimate in `cost`.
 - Quit builds and model jobs before a show.
+
+## Frame-to-frame steps
+Mean difference between two Syphon frames. The limit of gate 5 is 0.04 to 0.05.
+
+| Case | Largest step |
+|---|---|
+| Two looks that do not move: dissolve, wipe | 0.011 |
+| The same, the director stops in the middle of a transition | 0.004 |
+| The same, forced cut | 0.395 |
+| `fluid_liquid_c` held, a hit rises in one frame | 0.051 |
+| `fluid_liquid_c` held, a hit rises over 30 ms | 0.018 |
+
+The transition and the director stop add almost no step. The steps come from the hits in the looks.

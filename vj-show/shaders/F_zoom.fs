@@ -1,7 +1,7 @@
 /*{
   "ISFVSN": "2.0",
   "CREDIT": "mmv-skills",
-  "DESCRIPTION": "Depth zoom: dim copies of the picture at several distances behind it. Variant: 0 endless copies that come toward the viewer, 1 two dim far copies left and right that sway, 2 streaks of light from the centre, 3 a corridor of copies whose far end swings. ParamA depth step (streak length in 2), ParamB light of the far copies. Beat: the copies travel, sway or swing. Kick: the copies light up (0, 1, 3), the streaks get longer and brighter (2). Snare: far copies answer. Tension: more depth. Drop: far copies flare.",
+  "DESCRIPTION": "Depth zoom: dim copies of the picture at several distances behind it. Variant: 0 endless copies that come toward the viewer, 1 two dim far copies left and right that sway, 2 streaks of light from the centre, 3 a corridor of copies whose far end swings. ParamA depth step (streak length in 2), ParamB light of the far copies. Beat: the copies travel, sway or swing. Kick: the whole picture and the copies light up (0, 1, 3), the streaks get longer and brighter (2). Snare: far copies answer. Tension: more depth. Drop: far copies flare.",
   "CATEGORIES": ["modify"],
   "INPUTS": [
     {"NAME": "inputImage", "TYPE": "image"},
@@ -86,5 +86,5 @@ void main() {
         }
     }
 
-    gl_FragColor = vec4(clamp(light, 0.0, 1.0), 1.0);
+    gl_FragColor = vec4(clamp(light * (0.5 + 0.8 * Kick), 0.0, 1.0), 1.0);
 }
