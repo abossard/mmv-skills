@@ -31,6 +31,7 @@ SHADER = {
     for (int i = 0; i < 3000; i++) { a += sin(p.x * float(i) + TIME) * cos(p.y + a); }
     gl_FragColor = vec4(vec3(0.5 + 0.5 * sin(a)), 1.0);"""),
     "G_strobe": isf("    gl_FragColor = vec4(vec3(step(0.5, fract(TIME * 10.0))), 1.0);"),
+    "G_hit": isf("    gl_FragColor = vec4(vec3(Kick), 1.0);", [{"NAME": "Kick", "TYPE": "float"}]),
     "G_black": isf("    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);"),
 }
 NO_SAFETY = isf("    gl_FragColor = vec4(IMG_NORM_PIXEL(inputImage, isf_FragNormCoord).rgb * Level, 1.0);",

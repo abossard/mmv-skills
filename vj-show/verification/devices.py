@@ -2,6 +2,7 @@
 import os
 import socket
 import subprocess
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -13,8 +14,14 @@ import build
 import director
 import magicproj as m
 
-from . import REPO
-from .measures import shrink
+from . import PYTHON, REPO
+from .measures import locate_waveform, shrink, test_hits
+
+
+# Another process: a second stream to the same device in this one ends the capture.
+PLAYER = """import sys, numpy, sounddevice
+sounddevice.play(numpy.load(sys.argv[1]), int(sys.argv[2]), device=sys.argv[3])
+sounddevice.wait()"""
 
 
 class Audio:
@@ -27,9 +34,10 @@ class Audio:
                                      blocksize=self.rate // 100, dtype="float32", callback=self._block)
         self.stream.start()
 
-    def _block(self, data, frames, _time, _status):
+    def _block(self, data, _frames, clock, _status):
+        """Blocks arrive late and in bursts: take the time at which the device got the first sample."""
         self.blocks.append(data.mean(1))
-        self.times.append(time.monotonic() - frames / self.rate)
+        self.times.append(time.monotonic() - (clock.currentTime - clock.inputBufferAdcTime))
 
     def between(self, t0, t1):
         """(samples around t0..t1, time of the first one)."""
@@ -47,6 +55,24 @@ class Audio:
         while len(self.times) < need:
             time.sleep(0.5)
         return np.concatenate(self.blocks[len(self.times) - need:len(self.times)])
+
+
+    def hits(self, watching, count):
+        """Plays `count` test hits into BlackHole only, not to the speakers, during `watching(seconds)` -> (what it returned,
+        the time of each hit). Both halves of the test sound must be found at the same place."""
+        sound, starts = test_hits(self.rate, count)
+        since = time.monotonic()
+        with tempfile.TemporaryDirectory() as folder:
+            np.save(Path(folder) / "hits.npy", sound)
+            player = subprocess.Popen([PYTHON, "-c", PLAYER, Path(folder) / "hits.npy", str(self.rate), director.DEVICE])
+            seen = watching(len(sound) / self.rate + 2)     # 2 s: the start of the player
+            player.wait(30)
+        heard, first = self.between(since, time.monotonic())
+        half = len(sound) // 2
+        a, b = locate_waveform(heard, sound[:half], self.rate)[0], locate_waveform(heard, sound[half:], self.rate)[0]
+        if abs(b - a - half / self.rate) > 0.001:
+            raise RuntimeError("the test hits were not found in the sound of BlackHole")
+        return seen, first + a + starts
 
 
 class Receiver:

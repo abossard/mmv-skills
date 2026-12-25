@@ -36,6 +36,7 @@ MIDI_DEVICE = "MIDI Mix"
 MASTER_CC = 62                      # MIDI Mix master fader
 BLACK_NOTE = 7                      # MIDI Mix third MUTE button, the director's black: black while held
 OSC_IN, OSC_OUT = 8000, 8001
+HIT_RISE = 0.03                     # seconds in which a hit rises: a rise in one frame is a jump in the picture
 MIN_LEVEL = 0.001                   # under this /vj/level means Magic hears nothing
 # Keys in the drop-down menu of the Input Sources window: down, down (Audio Output Device), right (into it),
 # up (its last item, Restart Output Device), return.
@@ -84,8 +85,7 @@ def audio_globals():
                 calc(name + "Avg", follow(name + "Raw", 0.15)),
                 calc(name + "Hit", "max(min(max((%sRaw - %sAvg*1.1)/max(%sPeak, 0.05)*3, 0), 1), y*exp(-Dt/%g))"
                      % (name, name, name, decay)),
-                # a hit rises over 30 ms: a rise in one frame is a jump in the picture
-                calc(name, "min(%sHit, y + Dt/0.03)" % name)]
+                calc(name, "min(%sHit, y + Dt/%g)" % (name, HIT_RISE))]
     for name, source, level, seconds in (("Bass", band + "20-80 Hz", 0.05, 0.08),
                                          ("Energy", "audio:Source 0:Volume", 0.1, 0.5)):
         out += [(name + "Raw", 0, source, []),

@@ -56,6 +56,19 @@ class Measures(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(bool(v.jumps(frames).max() > v.JUMP), jumps)
 
+    def test_light_delay_with_music_that_also_makes_light(self):
+        sound, hits = v.test_hits(8000, 60)
+        times = np.arange(0, len(sound) / 8000, 1 / 60)
+        flash = lambda starts, late: np.max([np.where(times >= s + late, np.exp(-(times - s - late).clip(0) / 0.12), 0)
+                                             for s in starts], axis=0)
+        music = 0.6 * flash(np.arange(0.2, times[-1], 60 / 124), 0)
+        for late in (0.0, 0.03, 0.1, 0.3):
+            with self.subTest(late=late):
+                lowest, delay, highest = v.light_delay(times, np.maximum(flash(hits, late), music), hits)
+                self.assertAlmostEqual(delay, late + 1 / 120, delta=0.012)                 # half a frame is the mean wait
+                self.assertTrue(lowest <= delay <= highest)
+        self.assertIsNone(v.light_delay(times, np.zeros(len(times)), hits))
+
     def test_soft_pairs_add_pairs_whose_cut_stands_out(self):
         means = [np.full((v.H, v.W, 3), x) for x in (0.0, 1.0, 0.1, 0.9, 0.2, 0.8, 0.45, 0.55)]
         pairs = v.soft_pairs(means, [0.5] * 6 + [0.0] * 2)
@@ -178,6 +191,12 @@ class Verdicts(unittest.TestCase):
                     mock.patch.object(gates_show.build.os, "getloadavg", lambda: (60.0, 60.0, 60.0)):
                 got, numbers = gates_show.gate4(rig, ctx)
                 self.assertEqual((got, len(numbers["missed"])), (status, missed))
+
+    def test_light_target_inside_the_error_is_no_result(self):
+        for delay, status in (((0.02, 0.03, 0.04), "PASS"), ((0.03, 0.04, 0.05), "NOT PROVEN"),
+                              ((0.05, 0.06, 0.07), "FAIL"), (None, "FAIL")):
+            with self.subTest(delay=delay):
+                self.assertEqual(gates_show.light_verdict(delay, True)[0], status)
 
     def test_a_late_cut_names_its_target(self):
         for delay, missed in ((0.05, 0), (0.2, 1), (-0.1, 1), (None, 1)):

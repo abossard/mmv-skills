@@ -15,8 +15,9 @@ from . import HERE, PYTHON
 from .devices import Playback, Receiver, watch
 from .iris import flashes
 from .magic import (NO_SAFETY, SHOW, SIZE, dialogs, dismiss, looks, sheet, test_look, test_project)
-from .measures import (CUT_LATE, JUMP, LEVEL_R, MIN_FPS, REACT_MARGIN, REACT_R, far_pairs, follow_score, hold,
-                       jump_limit, jumps, locate_waveform, picture_ok, smoothstep, soft_pairs, verdict)
+from .measures import (CUT_LATE, JUMP, LEVEL_R, LIGHT_LATE, MIN_FPS, REACT_MARGIN, REACT_R, far_pairs, follow_score,
+                       hold, jump_limit, jumps, light_delay, locate_waveform, picture_ok, smoothstep, soft_pairs,
+                       verdict)
 from .songs import duration, excerpt, kick_drop, samples, songs
 
 CUT_PAIRS = 3           # gate 5: pairs that must show a forced cut
@@ -396,4 +397,30 @@ def gate8(rig, ctx):
                    max_jump_stopped_mid_transition=round(mid_worst, 4), mid_limit=round(still, 4))
 
 
-GATES = {1: gate1, 2: gate2, 3: gate3, 4: gate4, 5: gate5, 6: gate6, 7: gate7, 8: gate8}
+def gate12(rig, ctx):
+    """Light follows a hit in the sound."""
+    look = [test_look(rig.folder, "G_hit"), test_look(rig.folder, "G_black")]
+    delays, rows = {}, {}
+    for label, rise, count in (("show", build.HIT_RISE, 120), ("control_slow_light", 0.3, 30)):
+        rig.open(test_project(rig.folder, label, look, HIT_RISE=rise))
+        rig.show(2, deckA=0, deckB=0, xfade=0)
+        take, hits = rig.audio.hits(rig.watch, count)
+        light = take.small.mean((1, 2, 3))
+        np.savez(rig.folder / f"gate12_{label}.npz", times=take.t, light=light, hits=hits)
+        delays[label] = light_delay(take.t, light, hits)
+        rows[label] = {"delay_s": delays[label], "hits": count, "frames_per_s": round(take.fps, 1)}
+    rows["reopen_error"] = rig.restore()
+    slow = delays["control_slow_light"]
+    return light_verdict(delays["show"], slow is not None and slow[0] > LIGHT_LATE, **rows)
+
+
+def light_verdict(delay, caught, **rows):
+    """No result while the target is inside the error of the measure."""
+    if delay is not None and delay[0] <= LIGHT_LATE < delay[2]:
+        return "NOT PROVEN", dict(rows, reason=f"the delay is {delay[0]} to {delay[2]} s: target {LIGHT_LATE} s is inside")
+    missed = ["no light after the hits"] if delay is None else \
+        [f"light {delay[1]} s after the hit, target {LIGHT_LATE} s"] if delay[1] > LIGHT_LATE else []
+    return verdict(not missed, caught, missed=missed, **rows)
+
+
+GATES = {1: gate1, 2: gate2, 3: gate3, 4: gate4, 5: gate5, 6: gate6, 7: gate7, 8: gate8, 12: gate12}

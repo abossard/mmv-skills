@@ -46,7 +46,7 @@ A run first copies the show to `out/verify/<date-time>/frozen/`, then runs from 
 
 - If gate 1 does not pass, no other gate counts.
 - `load_average_1min` is the computer load. It does not change a result: a gate compares the measure with its target.
-- `missed` lists each missed target of gates 4 and 6.
+- `missed` lists each missed target of gates 4, 6 and 12.
 - `negative_control_caught: false` means that the gate could not fail.
 - Gate 5 `pairs_that_cannot_detect_a_cut` lists pairs of looks that move so much that a cut does not show. The gate uses more pairs until three pairs show a cut.
 
@@ -66,7 +66,8 @@ A run first copies the show to `out/verify/<date-time>/frozen/`, then runs from 
 | 9 | a song that was heard one time is recognized, with its position | songs in a long DJ mix without pauses |
 | 10 | `Show.magic` agrees with `looks.json`, and `MANUAL.md` or the manual page names each look | that the manual is easy to read |
 | 11 | injected MIDI messages operate each control of the director. A scripted phrase takes the place of the transcriber | the knob numbers of the real MIDI Mix. The text in the picture. The master fader and BLACK in Magic, if Magic does not take the virtual device |
-| 12, 13 | nothing: a person must do these | |
+| 12 | the light in the show chain follows a hit in the sound within 45 ms. The harness plays the hits into BlackHole only, so you do not hear them. Music can play | the delay that the display and the loudspeaker add |
+| 13 | nothing: a person must do this | |
 | 14 | the words that the word policy of `vocals.py` shows agree with reference lyrics | the picture of the words in Magic |
 
 ## Code

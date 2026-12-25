@@ -15,8 +15,7 @@ from .proofs import PROOFS
 
 MAGIC_GATES = gates_show.GATES
 OTHER_GATES = dict(sorted({**gates_files.GATES, 11: controls.gate11}.items()))
-PEOPLE = {12: "Delay sound to light: needs a phone slow motion video by the operator",
-          13: "New operator runs a set, VJ judgement: needs people"}
+PEOPLE = {13: "New operator runs a set, VJ judgement: needs people"}
 TITLES = {n: f.__doc__.split(". ")[0].split(": injected")[0].rstrip(".")
           for n, f in {**MAGIC_GATES, **OTHER_GATES}.items()}
 

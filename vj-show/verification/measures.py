@@ -13,6 +13,7 @@ REACT_MARGIN = 0.15     # gate 3: ... by this much more than with no audio
 JUMP = 0.04             # mean frame difference that can be a cut (same as tools/measure_video.py)
 MIN_FPS = 57
 CUT_LATE = 0.1          # gate 6: seconds from the downbeat
+LIGHT_LATE = 0.045      # gate 12: seconds from a hit in the sound to its light
 LIT, FLAT = 0.002, 0.02
 MIN_WORDS = 20          # gate 14: fewer shown words prove nothing about 98 %
 
@@ -86,6 +87,34 @@ def reaction(picture, sound, hz):
     n = len(next(iter(a.values())))
     shifts = np.random.default_rng(1).integers(hz, n - hz, 40)
     return score(0), float(np.percentile([score(int(s)) for s in shifts], 95))
+
+
+def test_hits(rate, count, seed=1):
+    """(samples, start of each hit in seconds): bursts of 150 Hz, which Magic hears as a kick, at irregular times."""
+    starts = 0.5 + np.cumsum(np.random.default_rng(seed).uniform(0.6, 1.0, count))
+    t = np.arange(int(0.06 * rate)) / rate
+    burst = 0.8 * np.sin(2 * np.pi * 150 * t) * np.minimum(1, (t[-1] - t) / 0.02)
+    x = np.zeros(int((starts[-1] + 1) * rate), np.float32)
+    for start in (starts * rate).astype(int):
+        x[start:start + len(burst)] += burst
+    return x, (starts * rate).astype(int) / rate
+
+
+def light_delay(times, light, hits):
+    """(lowest, middle, highest) seconds from a hit to half of the rise of its light, or None without a rise. The mean
+    over the hits: they come at irregular times, so the light of the music averages out. Lowest and highest: 90 % of
+    the results for random selections of the hits."""
+    after = np.arange(0, 0.5, 0.001)
+    seen = np.array([hold(times, light, hit + after) for hit in hits])
+
+    def delay(rows):
+        mean = rows.mean(0)
+        return float(after[np.argmax(mean >= (mean[0] + mean.max()) / 2)])
+    if np.ptp(seen.mean(0)) <= JUMP:
+        return None
+    pick = np.random.default_rng(1).integers(0, len(seen), (300, len(seen)))
+    lowest, highest = np.percentile([delay(seen[i]) for i in pick], [5, 95])
+    return tuple(round(float(x), 3) for x in (lowest, delay(seen), highest))
 
 
 def locate_waveform(learned, part, rate):
