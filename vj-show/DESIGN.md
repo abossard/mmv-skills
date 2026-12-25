@@ -18,6 +18,8 @@
 | `director.py` | runtime helper |
 | `palettes.json` | two colour pairs for each chapter. The director reads it again when you save it |
 | `words.json` | rules and typography of the words |
+| `emotion.py` | says which emotion the show has, from the lyrics or from the operator |
+| `emotions.json` | for each emotion: colours, change style, word modes. The key `show` sets how the director uses them |
 | `tools/` | development tools (headless renderer, measurements) |
 | `docs/` | visual language, storyboard, cue card, checklist |
 | `out/`, `data/` | generated files, song memory. Not in git |
@@ -30,6 +32,8 @@ Looks do not choose colours. A generator writes three light amounts, not a colou
 - black = no light
 
 `S_Grade.fs` turns the three amounts into the palette of the current chapter. The pairs are in `palettes.json`. A new pair fades in. It changes at once only on a hard cut. Knobs: NEXT PAIR goes to another pair, TURN HUE turns both colours. Masks and modifiers move or cut pixels and keep the channels apart. A borrowed full-colour shader goes through `F_Ink.fs`, which turns brightness into main and accent light.
+
+With an emotion, `S_Grade.fs` uses the palette of the emotion in `emotions.json`: two main colours, two accent colours and a ground. See `docs/emotion-language.md`. Without an emotion, the director sends the chapter colours, a black ground and `spread`, `shade`, `pastel` = 0, which gives the two colour picture.
 
 ## Shader inputs
 All own shaders declare exactly these float inputs, in this order, plus `inputImage` (image) for masks and modifiers:
@@ -48,11 +52,12 @@ All own shaders declare exactly these float inputs, in this order, plus `inputIm
 - ISF for Magic: GLSL 1.20 style (`gl_FragColor`, `IMG_NORM_PIXEL`, `isf_FragNormCoord`, `RENDERSIZE`). Constant loop bounds. A `PASSES` list ends with a non-persistent output pass.
 - Any screen: correct aspect from `RENDERSIZE`; no pixel constants that change the look between 1280x720 and 3840x2160.
 - Cost at 1920x1080 on an M1 Max: a whole look (generator, modifier, mask) under 5 ms, the show chain under 4 ms. A crossfade draws two looks.
+- The `field` looks fill the screen. The limits of lit area and dark space do not apply to them.
 - Quality: anti-aliased edges (`fwidth`), eased motion, depth or layering, a clear composition with dark space. Lit area under 40% except at a drop. No rainbow, no plain centered primitive, no uniform noise wallpaper, no default "spectrum bars".
 - Each sound element moves one property. Write the mapping in `DESCRIPTION`.
 - Safety: no own strobe. No high-contrast stripes that flicker or reverse.
 
-## Families (12)
+## Families (13)
 | Family | Role | Intent |
 |---|---|---|
 | void | generator | minimal: few lines or one shape in much black |
@@ -65,6 +70,7 @@ All own shaders declare exactly these float inputs, in this order, plus `inputIm
 | optic | generator | interference, moiré, light physics |
 | ribbon | generator | flowing lines and fields |
 | signal | generator | the sound itself as data |
+| field | generator | full screen colour of one or more emotions, with the grounds that it allows |
 | mask | mask | aperture, slats, iris, portal, matte |
 | modify | modifier | mirror, fold, echo, slice, warp |
 
@@ -74,8 +80,17 @@ One generator, an optional modifier, an optional mask, a palette from the chapte
 ## Show chain
 deck A, deck B → `S_Transition` (progress, mode) → `W_words` (words) → `S_Grade` (palette) → `S_Safety` (flash limit on the final picture) → master dim and blackout.
 
+## Flash limit
+A flash (ITU-R BT.1702-3, SDR, peak white 200 cd/m²) is a rise and a fall of relative luminance of 0.1 or more, with the darker level below 0.8. For any input, the picture that `S_Safety` gives out has:
+- in each block of 2x2 tiles of a 16x9 grid (at each tile position), and in the whole frame: not more than 3 flashes of the mean luminance in any 1.05 s;
+- in cells of 1/96 of the width: not more than 20 % of the frame that flashes more than 3 times in 1.05 s. BT.1702 permits 25 %.
+
+Not in the guarantee: a pattern finer than a cell that keeps the mean light of each cell; a change to or from saturated red that keeps the luminance; the risk of a sequence longer than 5 s; the gamma and the white level of the projector.
+
+Tests: `test_build.py` (strobes) and `test_safety.py` (the emotion looks with all hits on and off).
+
 ## OSC: director → Magic (port 8000)
-`/vj/alive` counter · `/vj/beat` · `/vj/bpm` · `/vj/deckA` `/vj/deckB` look number · `/vj/xfade` 0 = A, 1 = B · `/vj/mode` transition style · `/vj/tension` · `/vj/drop` · `/vj/paramA` `/vj/paramB` · `/vj/variantA` `/vj/variantB` · `/vj/mainR|G|B` `/vj/accentR|G|B` · `/vj/dim` · `/vj/black` · `/vj/words` fader × level of the text · `/vj/wordMode` picture of the text
+`/vj/alive` counter · `/vj/beat` · `/vj/bpm` · `/vj/deckA` `/vj/deckB` look number · `/vj/xfade` 0 = A, 1 = B · `/vj/mode` transition style · `/vj/tension` · `/vj/drop` · `/vj/paramA` `/vj/paramB` · `/vj/variantA` `/vj/variantB` · `/vj/mainR|G|B` `/vj/accentR|G|B` · `/vj/main2R|G|B` `/vj/accent2R|G|B` `/vj/bgR|G|B` `/vj/spread` `/vj/shade` `/vj/pastel` second colours, background and their share, see `S_Grade.fs` · `/vj/dim` · `/vj/black` · `/vj/words` fader × level of the text · `/vj/wordMode` picture of the text
 
 Magic → director (port 8001): `/vj/fps` · `/vj/level`.
 
@@ -84,9 +99,41 @@ Magic → director (port 8001): `/vj/fps` · `/vj/level`.
 2. The director records features and a fingerprint of what it hears. After the song ends it makes a cue file.
 3. Next time the fingerprint gives song and position. The cue file drives the show.
 4. The operator marks a drop by ear with one button. Marks are saved in the cue file.
-5. `index` uses the beat grid of the whole mix. It uses the grid of the kick and hihat stems only when that grid fits the kick stem clearly better (105 VirtualDJ grids: mean F 0.968, stems only 0.951, mix only 0.966).
+5. A position in a known song counts only when it is sure. Repeated parts put the same sound at several places. The director keeps the places of the last 30 pieces of 4 s. The position is sure when one place is in at least 3 more pieces than each other place. Until then, the song is as an unknown song: no cue cut, no dark before a drop, no stored words. A jump that 3 new pieces confirm replaces the old position.
+6. `index` uses the beat grid of the whole mix. It uses the grid of the kick and hihat stems only when that grid fits the kick stem clearly better (105 VirtualDJ grids: mean F 0.968, stems only 0.951, mix only 0.966).
+
+## Emotions
+A wrong emotion is worse than none.
+
+- The emotion comes from the lyrics of a known song. `emotion.py --prepare` makes the scores before the show. Weak or divided evidence, no lyrics or no scores give no emotion. Joy at a drop is euphoria.
+- The director decides again at each section of the song. In HOLD, SAFE and MANUAL, the emotion does not change by itself.
+- The operator can choose an emotion, choose no emotion, or go back to automatic.
+- With an emotion, the show plays only the `field` looks of that emotion, on a ground that the look allows.
+- A new emotion gets a new look in a soft change. The colours fade.
+
+Settings: key `show` in `emotions.json`. The director reads the file again when you save it. A wrong file keeps the old values.
+
+| Setting | Effect |
+|---|---|
+| `massive` | without an emotion, in the song parts of `parts`, show the `field` looks of the emotions in `looks_of`. `allowed: false` stops this |
+| `grounds` | for each song part, the grounds in order of preference |
+| `own_transition` | the changes that use the change style of the emotion. An emotion with the style `cut` uses the normal style: only a drop cuts |
+| `transition_beats` | shortest and longest change of an emotion. Not less than 2 beats |
+| `apart` | pairs of looks that do not follow each other |
+
+MIDI Mix (factory map):
+
+| Button | Function | Light is on when |
+|---|---|---|
+| Rec arm 6 (EMOTION PAGE) | open or close the emotion page | the page is open |
+| Rec arm 7 (AUTO) | back to automatic | automatic |
+| Rec arm 8 (NO EMOTION) | no emotion, by hand | no emotion by hand |
+| On the page: Solo 1 to 8, Rec arm 7, Rec arm 8 | the ten emotions in the order of `emotions.json`. Push the chosen one again: automatic | the emotion now |
+
+When the page is closed, the Solo lights show the chapter.
 
 ## Words
+- With an emotion, hero and line texts use the word modes of the emotion.
 - A wrong word is the worst failure. No word is better.
 - A word shows only if the director heard it, and lyrics or a second transcriber agree.
 - A song position alone never shows a word. In a known song, the words of the stored line (prepared words, else lyric lines) show only as far as they were heard at that position, three or more in a row. If a stored line is at that position and does not confirm the heard words, no word shows.
@@ -103,8 +150,9 @@ Magic → director (port 8001): `/vj/fps` · `/vj/level`.
 | breakdown starts | 16 beats slow dissolve |
 | new song or silence | 8 beats dissolve |
 | 32 beats in the same groove | 4 beats dissolve |
+| new emotion | 8 beats dissolve, or the change style of the emotion |
 | 4 beats before a known drop | near black (6 % light). The drop brings the light back at once. Not in HOLD, SAFE or MANUAL |
 
-One look family stays for 64 to 128 beats (32 in Overload). Inside that time, groove, build and drop select another look of the family, with another mask, modifier or variant. A breakdown can leave the family for a calm look. A new song, a chapter and NEXT are free.
+One look family stays for 64 to 128 beats (32 in Overload). Inside that time, groove, build and drop select another look of the family, with another mask, modifier or variant. A breakdown can leave the family for a calm look. A new song, a new emotion, a chapter and NEXT are free.
 
 A change never starts while one runs. Only a drop can be a cut. Both decks never hold the same look: a look has one set of parameters.

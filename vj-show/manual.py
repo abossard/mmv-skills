@@ -82,7 +82,8 @@ NOW = (                 # (what, how you know it, an example line of the directo
 NEED = "You need: a Mac, Magic, %s, uv, ffmpeg." % d.DEVICE
 END = "To end: pull the master fader down. Push Control+C. Stop Magic."
 LAMPS = ("Chapter lights (SOLO 1 to %d)" % len(d.CHAPTERS),
-         "The light that is on shows the chapter. A push does nothing.")
+         "The light that is on shows the chapter. A push does nothing while the emotion page is closed.")
+EMOTIONS = json.loads(d.EMOTIONS_FILE.read_text())["emotions"]
 
 # Names on the controller and what a control does. A new control in director.py without a text here stops the build.
 BUTTONS = {             # key: (name, what it does, the light is on when)
@@ -109,6 +110,10 @@ BUTTONS = {             # key: (name, what it does, the light is on when)
              "this is not the first chapter"),
     "forward": ("FORWARD", "Goes to the next chapter. In HOLD or SAFE, only the colours and the brightness change.",
                 "this is not the last chapter"),
+    "feel": ("EMOTION PAGE", "Opens or closes the emotion page. On the page, SOLO 1 to 8, AUTO and NO EMOTION are the "
+             "ten emotions.", "the page is open"),
+    "auto": ("AUTO", "The emotion comes from the lyrics again.", "automatic"),
+    "neutral": ("NO EMOTION", "No emotion: the colours of the chapter.", "no emotion by hand"),
 }
 FADERS = {              # key: (name, what it does)
     "paramA": ("SETTING A", "Changes one thing in the look, for example size or speed. Move it and watch."),
@@ -118,8 +123,9 @@ FADERS = {              # key: (name, what it does)
     "dim": ("BRIGHTNESS", "Brightness of the whole picture."),
 }
 KNOBS = {               # key: (name, what it does)
-    "pair": ("NEXT PAIR", "Turn right to go to the next colour pair of the chapter. Full left: no change."),
-    "hue": ("TURN HUE", "Turns the hue of both colours. Full left: the colours of the file."),
+    "pair": ("NEXT PAIR", "Turn right to go to the next colour pair of the chapter. Full left: no change. No "
+             "effect while an emotion is on."),
+    "hue": ("TURN HUE", "Turns the hue of all colours. Full left: the colours of the file."),
 }
 KNOB_CC = (16, 20, 24, 28, 46, 50, 54, 58)      # the top knob of each strip in the factory map
 PUSHED = ("next", "safe")       # events of d.CHANGES that a button starts: the button cards say them
@@ -131,6 +137,7 @@ EVENTS = {              # key of d.CHANGES: when it happens
     "song": "A new song starts, or the music stops",
     "groove": "No change for %d beats, in a normal part of the music" % d.GROOVE_BEATS,
     "chapter": "A new chapter starts",
+    "feel": "The emotion changes. Some emotions have their own length and style",
 }
 MODES = {"dissolve": "soft blend", "wipe": "wipe", "cut": "hard cut"}
 
@@ -193,6 +200,21 @@ def open_step():
     return 1 + [title for title, _ in start_steps()].index("Open the show")
 
 
+def card_keys():
+    """The buttons that get their own text: all but the SOLO buttons, which LAMPS and the emotion table describe."""
+    return [k for k, note in d.BUTTONS.items() if note not in d.SOLO]
+
+
+def pad_name(key):
+    note = d.BUTTONS[key]
+    return "SOLO %d" % (d.SOLO.index(note) + 1) if note in d.SOLO else BUTTONS[key][0]
+
+
+def emotion_rows():
+    """(button on the emotion page, emotion) in the order of the buttons."""
+    return [(pad_name(key), emotion) for key, emotion in zip(d.PADS, EMOTIONS)]
+
+
 def chapter_faders():
     """(the faders of the strips from left to right, the master faders)."""
     strips = sorted((k for k, cc in d.FADERS.items() if cc != build.MASTER_CC), key=d.FADERS.get)
@@ -223,7 +245,7 @@ def manual():
     strips = range(len(d.MUTE))
     side = {"back": "BANK left", "forward": "BANK right"}
     fader_keys, master = chapter_faders()
-    button = {note: "**%s**" % BUTTONS[k][0] for k, note in d.BUTTONS.items()}
+    button = {d.BUTTONS[k]: "**%s**" % BUTTONS[k][0] for k in card_keys()}
     solo = ["light: " + d.CHAPTERS[i].name if i < len(d.CHAPTERS) else "" for i in strips]
     fader = ["**%s**" % FADERS[fader_keys[i]][0] if i < len(fader_keys) else "" for i in strips]
     sides = ["%s: **%s**" % (side[k], BUTTONS[k][0]) for k in side]
@@ -254,6 +276,11 @@ def manual():
                ["REC ARM button", *(button.get(n, "") for n in d.REC), ""],
                ["Fader", *fader, "Master fader: " + ", ".join("**%s**" % FADERS[k][0] for k in master)]]),
         "%s: %s" % LAMPS,
+        "## Emotions",
+        "The show takes the emotion from the lyrics of a known song. To choose one: push **%s**, then push a button "
+        "of this table. Push it again to go back to automatic." % BUTTONS["feel"][0],
+        table(["Button", *(button for button, _ in emotion_rows())],
+              [["Emotion", *(e["id"] for _, e in emotion_rows())]]),
         "## Emergency",
         table(["Problem", "Do this"], [row[1:] for row in emergency_rows(safe)]),
         WITHOUT,
@@ -421,7 +448,7 @@ def controller_html(looks):
     safe = safe_name(looks)
     buttons = [div("card k-%s" % key, "<h3>%s</h3><p>%s</p>" % (name, button_text(key, safe)),
                    "<small>Light: %s</small>" % light if light else "")
-               for key, (name, _, light) in ((k, BUTTONS[k]) for k in d.BUTTONS)]
+               for key, (name, _, light) in ((k, BUTTONS[k]) for k in card_keys())]
     buttons.append(div("card", "<h3>%s</h3><p>%s</p>" % LAMPS))
     faders, knobs = ([div("card", "<h3>%s</h3><p>%s</p><small>Before you move it: %d %%</small>"
                           % (*texts[key], round(100 * d.DEFAULTS[key]))) for key in keys]
@@ -482,6 +509,25 @@ def auto_html():
         % (d.DARK_BEATS, ", ".join(d.CALM)))
 
 
+def emotions_html():
+    cards = []
+    for button, e in emotion_rows():
+        chips = "".join('<i style="flex:1;height:56px;border-radius:6px;background:%s;box-shadow:inset 0 -12px 0 %s,'
+                        'inset 0 -24px 0 %s" title="%s"></i>'
+                        % (p["bg"], p["accent"], p["main"], ground) for ground, p in e["palettes"].items())
+        cards.append(div("card", "<h3>%s</h3><p>Button: <b>%s</b></p>" % (e["id"], button),
+                         '<div style="display:flex;gap:4px">%s</div>' % chips,
+                         "<small>Grounds: %s</small>" % ", ".join(e["palettes"])))
+    return section(
+        "emotions", "Emotions",
+        "<p>%s</p>" % rich("The show takes the emotion from the lyrics of a known song. Weak proof gives no emotion. "
+                           "To choose one: push **%s**, then push the button of the emotion. Push it again to go back "
+                           "to automatic." % BUTTONS["feel"][0]),
+        "<p>%s</p>" % rich("Before the show: `%s vj-show/emotion.py --download` one time, then "
+                           "`%s vj-show/emotion.py --prepare` after the index." % (PY, PY)),
+        div("cards", *cards))
+
+
 def memory_html():
     return section(
         "words", "Words and song memory",
@@ -533,8 +579,8 @@ def cue_html(looks):
     alarms = "".join("<tr><th>%s</th><td>%s</td></tr>" % (when, rich(do)) for _, when, do in emergency_rows(safe))
     tabled = ("black", "hold", "safe")          # the table says what these do
     words = ("hide", "more", "fewer")           # one line, so that the card stays on one page
-    keys = "".join("<li><b>%s</b> %s</li>" % (BUTTONS[k][0], button_text(k, safe)) for k in d.BUTTONS
-                   if k not in tabled + words)
+    keys = "".join("<li><b>%s</b> %s</li>" % (BUTTONS[k][0], button_text(k, safe)) for k in card_keys()
+                   if k not in tabled + words + ("auto", "neutral"))
     keys += "<li><b>HIDE, MORE, FEWER WORDS</b> Control words.</li>"
     keys += "<li><b>%s</b> Push again to stop.</li>" % ", ".join(BUTTONS[k][0] for k in tabled)
     faders = "".join("<li><b>%s</b> %s</li>" % FADERS[k] for k in d.FADERS)
@@ -576,7 +622,7 @@ def page():
     """The text of docs/vj-show/index.html."""
     looks = d.load_looks()
     menu = (("emergency", "Emergency"), ("start", "Start"), ("now", "Now playing"), ("controls", d.CONTROLLER),
-            ("chapters", "Chapters"), ("auto", "Automatic"), ("check", "Checklist"), ("trouble", "Problems"),
+            ("chapters", "Chapters"), ("emotions", "Emotions"), ("auto", "Automatic"), ("check", "Checklist"), ("trouble", "Problems"),
             ("cue", "Cue card"), ("looks", "Looks"))
     return "\n".join([
         "<!doctype html>",
@@ -589,7 +635,7 @@ def page():
         "<header><h1>VJ show</h1>",
         "<p>Music &#8594; director &#8594; Magic. You control it with the <b>%s</b>.</p></header><main>"
         % d.CONTROLLER,
-        emergency_html(looks), start_html(), now_html(), controller_html(looks), chapters_html(), auto_html(),
+        emergency_html(looks), start_html(), now_html(), controller_html(looks), chapters_html(), emotions_html(), auto_html(),
         memory_html(), check_html(looks), cue_html(looks), gallery_html(looks),
         "</main></body></html>",
     ]) + "\n"

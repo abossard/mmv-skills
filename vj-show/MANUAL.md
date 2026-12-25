@@ -50,10 +50,18 @@ Restart the audio output after each time that you open the show by hand.
 | Top knob | **NEXT PAIR** | **TURN HUE** |  |  |  |  |  |  |  |
 | MUTE button | **NEXT** | **HOLD** | **BLACK** | **SAFE** | **MANUAL** | **BEAT ONE** | **HALF** | **DOUBLE** | BANK left: **BACK** |
 | SOLO button | light: Arrival | light: Blueprint | light: Descent | light: Organism | light: Horizon | light: Overload | light: Afterglow |  | BANK right: **FORWARD** |
-| REC ARM button | **ARM CUT** | **MARK DROP** | **HIDE WORD** | **MORE WORDS** | **FEWER WORDS** |  |  |  |  |
+| REC ARM button | **ARM CUT** | **MARK DROP** | **HIDE WORD** | **MORE WORDS** | **FEWER WORDS** | **EMOTION PAGE** | **AUTO** | **NO EMOTION** |  |
 | Fader | **SETTING A** | **SETTING B** | **WORDS** | **BUILD** |  |  |  |  | Master fader: **BRIGHTNESS** |
 
-Chapter lights (SOLO 1 to 7): The light that is on shows the chapter. A push does nothing.
+Chapter lights (SOLO 1 to 7): The light that is on shows the chapter. A push does nothing while the emotion page is closed.
+
+## Emotions
+
+The show takes the emotion from the lyrics of a known song. To choose one: push **EMOTION PAGE**, then push a button of this table. Push it again to go back to automatic.
+
+| Button | SOLO 1 | SOLO 2 | SOLO 3 | SOLO 4 | SOLO 5 | SOLO 6 | SOLO 7 | SOLO 8 | AUTO | NO EMOTION |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Emotion | love | betrayal | longing | joy | euphoria | melancholy | anger | hope | calm | awe |
 
 ## Emergency
 

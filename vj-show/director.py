@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Director of the VJ show: listens to BlackHole, follows beats, song parts and known songs, reads the
-MIDI Mix and sends the show decisions to Magic as OSC (see DESIGN.md).
+MIDI Mix and sends the show decisions to Magic as OSC (see DESIGN.md). emotion.py says which emotion the show has.
 
     director.py run [--seconds N] [--no-network] [--size WxH]    live
     director.py index DIR [--no-network] [--jobs N] prepare a music folder before the show (resumable)
@@ -43,11 +43,12 @@ from scipy.io import wavfile
 from scipy.ndimage import maximum_filter, median_filter
 from scipy.signal import firwin, lfilter
 
+import emotion
 import vocals
 
 HERE = Path(__file__).resolve().parent
 DATA, OUT, LOOKS = HERE / "data", HERE / "out", HERE / "looks.json"
-PALETTE_FILE = HERE / "palettes.json"
+PALETTE_FILE, EMOTIONS_FILE = HERE / "palettes.json", HERE / "emotions.json"
 DEVICE, CONTROLLER = "BlackHole 2ch", "MIDI Mix"
 REOPEN_S = 3                # s without audio before the input is opened again
 RESUME_S = 600              # a saved show this fresh is a restart during the show
@@ -98,7 +99,7 @@ MODE = {"dissolve": 0, "wipe": 1, "cut": 2}
 CHANGES = {             # event: (beats, mode)
     "cut": (0, "cut"), "drop": (2, "dissolve"), "build": (8, "wipe"), "breakdown": (16, "dissolve"),
     "song": (8, "dissolve"), "groove": (4, "dissolve"), "next": (4, "dissolve"), "safe": (4, "dissolve"),
-    "chapter": (8, "dissolve"),
+    "chapter": (8, "dissolve"), "feel": (8, "dissolve"),
 }
 GROOVE_BEATS = 32
 KEEPS_FAMILY = ("groove", "build", "breakdown", "drop", "cut")    # changes that stay in the look family for its hold
@@ -112,7 +113,13 @@ FADERS = {"paramA": 19, "paramB": 23, "words": 27, "build": 31, "dim": 62}
 KNOBS = {"pair": 16, "hue": 20}              # the top knobs of the first two strips
 BUTTONS = {"next": MUTE[0], "hold": MUTE[1], "black": MUTE[2], "safe": MUTE[3], "manual": MUTE[4],
            "beat_one": MUTE[5], "half": MUTE[6], "double": MUTE[7], "arm": REC[0], "mark": REC[1],
-           "hide": REC[2], "more": REC[3], "fewer": REC[4], "back": 25, "forward": 26}
+           "hide": REC[2], "more": REC[3], "fewer": REC[4], "back": 25, "forward": 26, "feel": REC[5],
+           "auto": REC[6], "neutral": REC[7], **{f"solo{i + 1}": note for i, note in enumerate(SOLO)}}
+# On the emotion page these buttons are the emotions, in the order of emotions.json.
+PADS = tuple(f"solo{i + 1}" for i in range(len(SOLO))) + ("auto", "neutral")
+# The S_Grade inputs that the director sends: two colours of the palette, then the rest.
+GRADE_COLOURS = ("main", "accent", "main2", "accent2", "bg")
+GRADE = tuple(k + c for k in GRADE_COLOURS for c in "RGB") + ("spread", "shade", "pastel")
 DEFAULTS = {"paramA": 0.5, "paramB": 0.5, "words": 1.0, "build": 0.0, "dim": 1.0, "pair": 0.0, "hue": 0.0}
 
 # ---- audio features --------------------------------------------------------------------------------------------
@@ -646,6 +653,8 @@ class Heard:
     event: str = None           # "drop", "build", "breakdown", "silence", "song"
     cued: bool = False          # the event comes from a cue file
     next_drop: float = None     # beats to the next drop of the cue
+    section: tuple = None       # changes with the section of a known song
+    scores: dict = None         # emotion scores of the lyrics of the known song
 
 
 class Listener:
@@ -661,6 +670,7 @@ class Listener:
         self.song, self.offset, self.seen, self.fails, self.part = None, 0.0, None, 0, "silence"
         self.pieces, self.sure = (), False      # position evidence in the locked song
         self.last_bar, self.followed = None, None       # followed = (song, cue beat) of the row before
+        self.scored = (None, None)              # (song, its emotion scores)
         self._reset(np.zeros(0))
 
     def _reset(self, audio):
@@ -830,7 +840,13 @@ class Listener:
             if self.length > 12 * 60 * SR:
                 self.end_song()
             self.part, self.followed = part, followed
-            out.append(Heard(t, self.clock.beat, self.clock.bpm, part, event, cued, next_drop))
+            section, scores = None, None
+            if self.song:
+                if self.scored[0] != self.song:
+                    self.scored = (self.song, lyric_scores(self.library[self.song]["cue"]))
+                section = emotion.section_of(self.song, cue, at)[0] if cue else (self.song, 0)
+                scores = self.scored[1]
+            out.append(Heard(t, self.clock.beat, self.clock.bpm, part, event, cued, next_drop, section, scores))
         return out
 
     def _rows(self, x):
@@ -854,6 +870,18 @@ class Listener:
                 self.clock.error += shift
                 self.votes = np.roll(self.votes, -best)
         self.last_bar, self.bar = mean, []
+
+
+def lyric_scores(cue):
+    """Emotion scores of the proven lyrics, {} without them, None if not prepared. Never stops the director."""
+    try:
+        scores = emotion.read(cue)
+    except Exception as e:
+        print("no emotion:", type(e).__name__, e, flush=True)
+        return None
+    if scores is None:
+        print("no emotion scores for this song: run emotion.py --prepare before the show", flush=True)
+    return scores
 
 
 # ---- show: observations -> decisions ---------------------------------------------------------------------------
@@ -885,6 +913,11 @@ class Show:
     family_since: float = 0.0       # beat from which the look family of the show runs
     dark: float = 0.0               # 0..1, how far the picture is down before a known drop
     energy: float = None            # brightness budget of the chapter, eased; None: not yet set
+    second: tuple = None            # main2, accent2, bg, Spread, Shade, Pastel; None: the two colour picture
+    feeling: emotion.State = emotion.State()
+    choice: str = None              # emotion by hand, "none" by hand; None: automatic
+    page: bool = False              # the emotion page of the buttons is open
+    ground: str = "night"           # of the emotion palette, one that the newest look allows
 
 
 def rgb(code):
@@ -903,6 +936,48 @@ def palette_of(chapter, i, palettes=None, pair=0.0, hue=0.0):
     return turned(rgb(main), hue) + turned(rgb(accent), hue)
 
 
+def load_feelings(path=EMOTIONS_FILE):
+    """The settings of the key "show" of emotions.json and, for each emotion, its soft change, its word modes and
+    per ground the colours and amounts of S_Grade."""
+    data = json.loads(path.read_text())
+    settings, found = data["show"], {}
+    for e in data["emotions"]:
+        beats, mode = e["transition"]["beats"], e["transition"]["mode"]
+        if mode not in MODE:
+            raise ValueError(f"{e['id']}: no transition {mode}")
+        grounds = {name: (tuple(v for key in GRADE_COLOURS for v in rgb(e["palettes"][name][key].lstrip("#"))),
+                          tuple(float(e["palettes"][name]["grade"][key]) for key in ("Spread", "Shade", "Pastel")))
+                   for name in ("night", "colour", "paper")}
+        found[e["id"]] = {"grounds": grounds, "transition": (beats, mode), "words": e["words"]["modes"]}
+    if set(found) != set(emotion.EMOTIONS):
+        raise ValueError("the emotions changed: start the director again")
+    massive, (low, high) = settings["massive"], settings["transition_beats"]
+    return {"emotions": found, "massive": (massive["parts"] if massive["allowed"] else (), set(massive["looks_of"])),
+            "grounds": settings["grounds"], "own_transition": settings["own_transition"],
+            "beats": (max(2, low), high), "apart": [set(pair) for pair in settings["apart"]]}
+
+
+FEELINGS = load_feelings()
+
+
+def wanted_colours(show, palettes, knobs, feelings):
+    """(main and accent, the rest of the grade) that the chapter, or else the emotion on its ground, asks for."""
+    if show.feeling.emotion == "none":
+        first = palette_of(CHAPTERS[show.chapter], show.palette_i, palettes, knobs["pair"], knobs["hue"])
+        return first, first + (0.0,) * 6
+    colours, amounts = feelings["emotions"][show.feeling.emotion]["grounds"][show.ground]
+    colours = tuple(v for i in range(0, len(colours), 3) for v in turned(colours[i:i + 3], knobs["hue"]))
+    return colours[:6], colours[6:] + amounts
+
+
+def field_looks(show, looks, part, feelings):
+    """The full screen looks of the emotion. Without one: those of a massive moment, if the operator allows it."""
+    parts, massive = feelings["massive"]
+    name = show.feeling.emotion
+    wanted = {name} if name != "none" else massive if part in parts else set()
+    return [n for n, l in looks.items() if l["family"] == "field" and wanted & set(l.get("emotions", ()))]
+
+
 def candidates(looks, chapter, part):
     """Look numbers that fit the chapter and the song part."""
     fit = [n for n, l in looks.items() if l["family"] in chapter.families]
@@ -916,11 +991,13 @@ def safe_look(looks):
     return min(looks, key=lambda n: (looks[n]["family"] != "void", looks[n].get("cost", 0), n))
 
 
-def pick(show, looks, part, seed, event=None, beat=0.0):
+def pick(show, looks, part, seed, event=None, beat=0.0, feelings=FEELINGS):
     visible = show.decks[show.on_b]
     chapter = CHAPTERS[show.chapter]
-    pool = [n for n in candidates(looks, chapter, part) if n != visible]
-    pool = pool or [n for n in looks if n != visible] or [visible]
+    fields = field_looks(show, looks, part, feelings)
+    never = set().union(*(pair for pair in feelings["apart"] if looks[visible].get("id") in pair))
+    pool = [n for n in fields or candidates(looks, chapter, part) if n != visible and looks[n].get("id") not in never]
+    pool = pool or ([visible] if fields else [n for n in looks if n != visible] or [visible])
     if event in KEEPS_FAMILY:                   # mask, modifier and variant change inside the family, then it leaves
         stays = beat - show.family_since < chapter.hold
         pool = [n for n in pool if (looks[n]["family"] == looks[visible]["family"]) == stays] or pool
@@ -928,29 +1005,49 @@ def pick(show, looks, part, seed, event=None, beat=0.0):
     return rng.choice([n for n in pool if n not in show.recent] or pool), rng.randrange(4)
 
 
-def start_change(show, event, looks, heard, beat, colour):
+def change_of(event, show, feelings):
+    """(beats, mode) of a change. An emotion has its own soft change for the events that the settings name."""
+    own = feelings["emotions"].get(show.feeling.emotion)
+    if own and event in feelings["own_transition"] and own["transition"][1] != "cut":      # only a drop cuts
+        beats, mode = own["transition"]
+        low, high = feelings["beats"]
+        return max(low, min(high, beats)), mode
+    return CHANGES[event]
+
+
+def start_change(show, event, looks, heard, beat, colour, feelings):
     """Load the hidden deck and start the transition that this event calls for."""
-    beats, mode = CHANGES[event]
+    beats, mode = change_of(event, show, feelings)
     if event == "build" and heard.next_drop is not None:
         beats = max(2, min(beats, math.floor(heard.next_drop)))
     look, variant = ((safe_look(looks), 0) if event == "safe"
-                     else pick(show, looks, heard.part, (show.chapter, int(beat * 16), event), event, beat))
+                     else pick(show, looks, heard.part, (show.chapter, int(beat * 16), event), event, beat, feelings))
     visible = show.decks[show.on_b]
     if look == visible:
         return replace(show, pending=None)
     hidden = not show.on_b
+    allowed = looks[look].get("grounds", ("night",))
+    ground = next((g for g in feelings["grounds"].get(heard.part, ()) if g in allowed), allowed[0])
     put = lambda pair, v: tuple(v if i == hidden else old for i, old in enumerate(pair))
     show = replace(show, decks=put(show.decks, look), variants=put(show.variants, variant), since=beat,
                    recent=(show.recent + (look,))[-8:], change=(beat, beats, mode), pending=None,
-                   palette_i=show.palette_i + (event in ("cut", "drop", "song")),
+                   palette_i=show.palette_i + (event in ("cut", "drop", "song")), ground=ground,
                    family_since=beat if looks[look]["family"] != looks[visible]["family"] else show.family_since)
     if beats:
         return show
-    return replace(show, change=None, on_b=not show.on_b, palette=colour(show))
+    first, rest = colour(show)
+    return replace(show, change=None, on_b=not show.on_b, palette=first, second=rest)
 
 
 def press(show, name, beat):
     """One button. Returns (show, event it asks for)."""
+    if show.page and name in PADS:                  # the chosen one again: back to automatic
+        chosen = emotion.EMOTIONS[PADS.index(name)]
+        return replace(show, choice=None if chosen == show.choice else chosen), None
+    if name == "feel":
+        return replace(show, page=not show.page), None
+    if name in ("auto", "neutral"):
+        return replace(show, choice=None if name == "auto" else "none"), None
     if name in ("hold", "black", "manual", "arm"):
         key = {"arm": "armed"}.get(name, name)
         return replace(show, **{key: not getattr(show, key)}), None
@@ -962,21 +1059,26 @@ def press(show, name, beat):
     return show, "next" if name == "next" else None
 
 
-def step(show, heard, presses, looks, dt=1 / FPS, palettes=None, knobs=DEFAULTS):
+def step(show, heard, presses, looks, dt=1 / FPS, palettes=None, knobs=DEFAULTS, feelings=FEELINGS):
     """The whole change grammar. Pure: the same inputs give the same show."""
     beat, event, asked = heard.beat, heard.event, None
-    colour = lambda s: palette_of(CHAPTERS[s.chapter], s.palette_i, palettes, knobs["pair"], knobs["hue"])
+    colour = lambda s: wanted_colours(s, palettes, knobs, feelings)
     if not show.started:
-        first, variant = pick(show, looks, heard.part, 0)
-        other = pick(replace(show, decks=(first, first)), looks, heard.part, 1)[0]
+        first, variant = pick(show, looks, heard.part, 0, feelings=feelings)
+        other = pick(replace(show, decks=(first, first)), looks, heard.part, 1, feelings=feelings)[0]
         show = replace(show, started=True, decks=(first, other), variants=(variant, variant), since=beat,
                        family_since=beat)
-        show = replace(show, palette=colour(show))
+        show = replace(show, palette=colour(show)[0])
+    choice, felt = show.choice, show.feeling.emotion
     for name in presses:
         show, want = press(show, name, beat)
         asked = want or asked
         if name == "mark":
             event = "drop"
+    by_hand = show.choice != choice
+    if by_hand or show.choice is not None or not (show.hold or show.safe or show.manual):
+        show = replace(show, feeling=emotion.decide(show.feeling, heard.section, heard.part, heard.scores,
+                                                    show.choice))
     if heard.part != "silence":
         show = replace(show, chapter_s=show.chapter_s + dt)
     low, high = (m * 60 for m in CHAPTERS[show.chapter].minutes)
@@ -1004,12 +1106,17 @@ def step(show, heard, presses, looks, dt=1 / FPS, palettes=None, knobs=DEFAULTS)
             asked = asked or "drop"
     elif event and not asked and not (show.manual or frozen or show.armed):
         asked = {"silence": "song"}.get(event, event)
+    # another emotion asks for another look; a change that runs must not lose it, a drop goes first
+    if (show.feeling.emotion != felt and event != "drop" and not (frozen or show.armed)
+            and (by_hand or not show.manual) and not (show.pending and show.pending[0] == "cut")
+            and (not asked or (busy and asked not in ("safe", "next", "chapter")))):
+        asked = "feel"
     if (not asked and not (frozen or show.manual or show.armed) and heard.part == "groove"
             and beat - show.since >= GROOVE_BEATS and beat % 4 < 0.5):
         asked = "groove"
 
     # operator requests and cuts wait for the running change; the rest is dropped
-    if asked in ("safe", "next", "chapter") and busy:
+    if asked in ("safe", "next", "chapter", "feel") and busy:
         show = replace(show, pending=(asked, beat + 32))
     if show.pending and (beat > show.pending[1] or (show.pending[0] == "safe" and not show.safe)):
         show = replace(show, pending=None)
@@ -1017,17 +1124,18 @@ def step(show, heard, presses, looks, dt=1 / FPS, palettes=None, knobs=DEFAULTS)
         waiting = show.pending[0] if show.pending else None
         if waiting == "cut":
             if beat % 4 < 1 and not frozen:
-                show = replace(start_change(show, "cut", looks, heard, beat, colour), armed=False)
+                show = replace(start_change(show, "cut", looks, heard, beat, colour, feelings), armed=False)
         elif kind := waiting or asked:
             fits = (kind in ("build", "drop", "safe", "next") or heard.next_drop is None
-                    or heard.next_drop >= CHANGES[kind][0])
+                    or heard.next_drop >= change_of(kind, show, feelings)[0])
             allowed = kind == "safe" or not frozen or (kind == "next" and not show.safe)
             if fits and allowed:
-                show = start_change(show, kind, looks, heard, beat, colour)
+                show = start_change(show, kind, looks, heard, beat, colour, feelings)
 
     target = min(1.0, 0.2 + (beat - show.build_beat) / 16) if heard.part == "build" else 0.0
     speed = 8.0 if heard.part == "drop" else 1.0
-    goal = colour(show)
+    goal, rest = colour(show)
+    fade = lambda old, new: tuple(a + (b - a) * min(1, dt / 2) for a, b in zip(old, new))
     near = heard.next_drop is not None and not (show.hold or show.safe or show.manual)
     down = max(0.0, min(1.0, DARK_BEATS + 1 - heard.next_drop)) if near else 0.0     # one beat to go down
     dark = 0.0 if event == "drop" else max(down, show.dark - dt * 2)                 # only a drop brings light at once
@@ -1035,7 +1143,8 @@ def step(show, heard, presses, looks, dt=1 / FPS, palettes=None, knobs=DEFAULTS)
     return replace(show, dark=dark,
                    energy=energy if show.energy is None else show.energy + (energy - show.energy) * min(1, dt / 2),
                    tension=show.tension + (target - show.tension) * min(1, dt * speed),
-                   palette=tuple(a + (b - a) * min(1, dt / 2) for a, b in zip(show.palette, goal)),
+                   palette=fade(show.palette, goal),
+                   second=fade(show.second or show.palette + (0.0,) * 6, rest),
                    black_level=show.black_level + max(-dt * 3, min(dt * 3, show.black - show.black_level)))
 
 
@@ -1052,7 +1161,7 @@ def outputs(show, heard, faders):
     """OSC values for Magic."""
     drop = math.exp(-max(0, heard.beat - show.drop_beat) / 4)
     energy = show.energy
-    colours = dict(zip(("mainR", "mainG", "mainB", "accentR", "accentG", "accentB"), show.palette))
+    colours = dict(zip(GRADE, show.palette + (show.second or show.palette + (0.0,) * 6)))
     return {"beat": heard.beat, "bpm": heard.bpm, "deckA": show.decks[0], "deckB": show.decks[1],
             "xfade": xfade(show, heard.beat), "mode": MODE[show.change[2]] if show.change else 0,
             "tension": max(show.tension, faders["build"]), "drop": drop,
@@ -1065,15 +1174,19 @@ def outputs(show, heard, faders):
 def saved_state(show, beat):
     """What Magic shows now. A restarted director starts from it, so that a restart is no cut."""
     return {"chapter": show.chapter, "palette_i": show.palette_i, "palette": show.palette, "decks": show.decks,
-            "variants": show.variants, "on_b": bool(xfade(show, beat) >= 0.5)}
+            "second": show.second, "ground": show.ground, "choice": show.choice, "variants": show.variants,
+            "on_b": bool(xfade(show, beat) >= 0.5)}
 
 
 def leds(show, beat):
     """{note: on}."""
     on = {"hold": show.hold, "black": show.black, "safe": show.safe, "manual": show.manual, "arm": show.armed,
           "next": show.change is not None, "beat_one": beat % 4 < 0.5, "back": show.chapter > 0,
-          "forward": show.chapter < len(CHAPTERS) - 1}
-    return {**{k: on.get(k, False) for k in BUTTONS}, **{i: i == show.chapter for i in range(8)}}
+          "forward": show.chapter < len(CHAPTERS) - 1, "feel": show.page, "auto": show.choice is None,
+          "neutral": show.choice == "none"}
+    solo = ([name == show.feeling.emotion for name in emotion.EMOTIONS] if show.page
+            else [i == show.chapter for i in range(len(SOLO))])
+    return {**{k: on.get(k, False) for k in BUTTONS}, **dict(zip(PADS, solo))}
 
 
 def osc(address, value):
@@ -1134,6 +1247,8 @@ def resume(path, looks):
             return Show()
         saved = json.loads(path.read_text())
         show = Show(started=True, **{k: tuple(v) if isinstance(v, list) else v for k, v in saved.items()})
+        if show.choice:
+            show = replace(show, feeling=emotion.State(show.choice, 1.0))
         return show if set(show.decks) <= set(looks) else Show()
     except (OSError, ValueError, TypeError, AttributeError):
         return Show()
@@ -1425,6 +1540,7 @@ class Words:
         self.vocals, self.curator, self.screen = live, curator, screen
         self.lines, self.muted, self.gain = [], None, 1.0
         self.visible, self.failed = "", None            # the last text on screen; the last error
+        self.plain = None                               # the style of words.json
 
     @contextmanager
     def guard(self):
@@ -1445,6 +1561,12 @@ class Words:
         self.lines = stored_lines(cue, prepared)
         if cue.get("artist") and cue.get("title"):
             self.vocals.hint(cue["artist"], cue["title"])
+
+    def feel(self, modes):
+        """The word modes of the emotion for hero and line; None: those of words.json."""
+        self.plain = self.plain or self.screen.style
+        own = dict.fromkeys(("hero", "line"), {"loud": modes, "quiet": modes}) if modes else {}
+        self.screen.style = {**self.plain, "modes": {**self.plain["modes"], **own}}
 
     def press(self, name):
         if name == "hide":
@@ -1538,7 +1660,6 @@ class Controller:
         self.mido, self.faders, self.lit = mido, dict(DEFAULTS), {}
         self.cc, self.keys = midi_map()
         self.note = {name: key[1] for key, name in self.keys.items() if key[0] == "note_on"}
-        self.note.update({i: n for i, n in enumerate(SOLO)})
         self.inp = self.out = None
         self.connect()
 
@@ -1603,16 +1724,16 @@ def learn():
 # ---- commands --------------------------------------------------------------------------------------------------
 
 
-def reload_palettes(palettes, seen, path=PALETTE_FILE):
-    """(palettes, modification time): those of the file when it changed and is right, else the ones given."""
+def reloaded(value, seen, path=PALETTE_FILE, load=load_palettes):
+    """(value, modification time): that of the file when it changed and is right, else the value given."""
     try:
         changed = path.stat().st_mtime_ns
         if changed == seen:
-            return palettes, seen
-        return load_palettes(path), changed
-    except (OSError, ValueError, KeyError, TypeError) as e:
-        print("palettes not loaded, the old ones stay:", type(e).__name__, e, flush=True)
-        return palettes, path.stat().st_mtime_ns if path.exists() else None
+            return value, seen
+        return load(path), changed
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        print(f"{path.name} not loaded, the old values stay:", type(e).__name__, e, flush=True)
+        return value, path.stat().st_mtime_ns if path.exists() else None
 
 
 def open_words(network, size):
@@ -1674,6 +1795,7 @@ def run(seconds=None, network=True, size=(1920, 1080)):
     sent, savers, alive, back_values = {}, [], 0, {}
     started, cpu, report, ask_at, refresh = time.time(), time.process_time(), 0.0, 10.0, 0.0
     palettes, palettes_seen, song, hinted, before_t = PALETTES, None, None, None, 0.0
+    feelings, feelings_seen = FEELINGS, None
     stream = listen(rate)
     heard_at = tried = time.time()
     try:
@@ -1717,12 +1839,15 @@ def run(seconds=None, network=True, size=(1920, 1080)):
                 continue
             for h in heard:
                 before = show
-                show = step(show, h, presses, looks, palettes=palettes, knobs=controller.faders)
+                show = step(show, h, presses, looks, palettes=palettes, knobs=controller.faders, feelings=feelings)
                 presses = []
-                if h.event or show.decks != before.decks or show.chapter != before.chapter:
+                felt = show.feeling.emotion
+                if (h.event or show.decks != before.decks or show.chapter != before.chapter
+                        or felt != before.feeling.emotion):
                     print(f"{h.t:7.1f}s {h.bpm:6.1f} BPM  {h.part:9s} {h.event or '':9s} chapter "
                           f"{CHAPTERS[show.chapter].name}  decks {show.decks} {'B' if show.on_b else 'A'}"
-                          f"{' ' + show.change[2] if show.change else ''}", flush=True)
+                          f"{' ' + show.change[2] if show.change else ''}"
+                          f"{f'  emotion {felt} on {show.ground}' if felt != 'none' else ''}", flush=True)
                 if h.event in ("song", "silence"):
                     song = False                    # also an unknown song is a new one
                     if names:
@@ -1749,6 +1874,7 @@ def run(seconds=None, network=True, size=(1920, 1080)):
                         if hinted:
                             words.vocals.hint(*hinted)
                     state = vocals.ShowState(CHAPTERS[show.chapter].name, values["tension"], values["drop"])
+                    words.feel(feelings["emotions"].get(show.feeling.emotion, {}).get("words"))
                     unsure = listener.song and not listener.placed
                     offset = None if unsure else listener.length / SR + listener.offset - now.t
                     level, mode = words.tick(state, ahead.beat, now.bpm, offset, now.t - before_t)
@@ -1756,7 +1882,8 @@ def run(seconds=None, network=True, size=(1920, 1080)):
             before_t = now.t
             if now.t >= refresh:                    # everything once a second, so a restarted Magic catches up
                 sent, refresh, alive, kept = {}, now.t + 1, alive + 1, None
-                palettes, palettes_seen = reload_palettes(palettes, palettes_seen)
+                palettes, palettes_seen = reloaded(palettes, palettes_seen)
+                feelings, feelings_seen = reloaded(feelings, feelings_seen, EMOTIONS_FILE, load_feelings)
             saved = saved_state(show, now.beat)
             if (shown := (saved["decks"], saved["on_b"], saved["chapter"])) != kept:
                 kept = shown

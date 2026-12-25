@@ -1,5 +1,13 @@
 {
-  "_help": "See docs/emotion-language.md. valence and arousal: -1 to 1. A palette key plus R, G, B is an S_Grade input, hex / 255. fill: share of the screen that carries light. transition.mode: the S_Transition modes. words.modes: the W_words modes.",
+  "_help": "See docs/emotion-language.md. valence and arousal: -1 to 1. A palette key plus R, G, B is an S_Grade input, hex / 255. show: how the director uses this file (see DESIGN.md); it reads the file again when you save it. fill: share of the screen that carries light. transition.mode: the S_Transition modes. words.modes: the W_words modes.",
+  "show": {
+    "massive": {"allowed": true, "parts": ["drop"], "looks_of": ["euphoria"]},
+    "grounds": {"groove": ["colour", "night"], "drop": ["colour", "night"], "build": ["night"],
+                "breakdown": ["paper", "night"], "silence": ["night"]},
+    "own_transition": ["feel", "song", "groove", "chapter"],
+    "transition_beats": [2, 16],
+    "apart": [["field_love_warmth", "field_euphoria_tide"]]
+  },
   "emotions": [
     {
       "id": "love", "valence": 0.8, "arousal": 0.1,

@@ -22,15 +22,17 @@ from words import Screen
 LOOKS = {i: {"family": f} for i, f in enumerate(["void", "void", "grid", "tunnel", "fractal", "fluid", "particle",
                                                   "terrain", "optic", "ribbon", "signal"])}
 DT = 1 / d.FPS
+SHOW_LOOKS = d.load_looks()                 # the real list: it has the field looks of the emotions
 
 
-def play(show, beats, part="groove", presses=(), **first):
-    """Step the show over `beats` beats at 120 BPM; `first` describes the event of the first tick."""
+def play(show, beats, part="groove", presses=(), song={}, looks=LOOKS, feelings=d.FEELINGS, **first):
+    """Step the show over `beats` beats at 120 BPM; `first` describes the event of the first tick, `song` what
+    every tick knows of the song."""
     start = show.since if not show.started else play.beat
     for i in range(int(beats * d.FPS / 2)):
         play.beat = start + i * 2 * DT
-        heard = d.Heard(0, play.beat, 120, part, **(first if i == 0 else {}))
-        show = d.step(show, heard, presses if i == 0 else (), LOOKS)
+        heard = d.Heard(0, play.beat, 120, part, **song, **(first if i == 0 else {}))
+        show = d.step(show, heard, presses if i == 0 else (), looks, feelings=feelings)
     return show
 
 
@@ -52,6 +54,21 @@ def started():
     (("hold",), "breakdown", {}, None),
     (("hold",), "drop", {"cued": True}, None),
     (("manual",), "song", {}, None),
+    (("feel", "solo1"), None, {}, (16, "dissolve")),            # love
+    (("feel", "solo2"), None, {}, (2, "wipe")),                 # betrayal
+    (("feel", "solo5"), None, {}, (8, "dissolve")),             # euphoria: its cut is for drops only
+    (("feel", "solo7"), None, {}, (2, "wipe")),                 # anger: 1 beat would be a hard change
+    (("feel", "auto"), None, {}, (16, "dissolve")),             # calm: 32 beats is over the limit
+    (("feel", "solo1"), "song", {}, (16, "dissolve")),
+    (("feel", "solo1"), "drop", {"cued": True}, "cut"),
+    (("manual", "feel", "solo1"), None, {}, (16, "dissolve")),  # by hand
+    (("hold", "feel", "solo1"), None, {}, None),
+    (("arm", "feel", "solo1"), None, {}, None),
+    (("neutral",), None, {}, None),
+    ((), None, {"song": {"section": ("x", 1), "scores": {"love": 0.5}}}, (16, "dissolve")),      # from the lyrics
+    ((), None, {"song": {"section": ("x", 1), "scores": {"love": 0.1}}}, None),                  # weak: neutral
+    (("manual",), None, {"song": {"section": ("x", 1), "scores": {"love": 0.5}}}, None),
+    (("hold",), None, {"song": {"section": ("x", 1), "scores": {"love": 0.5}}}, None),
 ])
 def test_change_grammar(presses, event, extra, expected):
     before = started()
@@ -73,8 +90,9 @@ def test_groove_changes_after_32_beats():
 
 @pytest.mark.parametrize("seed", range(8))
 def test_no_hard_cut_under_random_events(seed):
-    rng = random.Random(seed)
+    rng, looks = random.Random(seed), SHOW_LOOKS if seed % 2 else LOOKS
     show, beat, bpm, part = d.Show(), 0.0, 126, "groove"
+    section, scores, grade = None, None, None
     last_x, last_decks, drop_at, cuts = None, None, -1e9, 0
     for tick in range(60000):
         bpm = rng.choice([bpm] * 500 + [90, 126, 174])
@@ -86,21 +104,31 @@ def test_no_hard_cut_under_random_events(seed):
             event = rng.choice(["drop", "build", "breakdown", "silence", "song", None])
             cued = rng.random() < 0.5
             next_drop = rng.choice([None, 3.0, 40.0])
+        if rng.random() < 0.003:
+            section = rng.choice([None, ("a", 1), ("a", 2), ("b", 1)])
+            scores = rng.choice([None, {}, {"love": 0.9}, {"joy": 0.9}, {"anger": 0.9}, {"betrayal": 0.9}])
         if rng.random() < 0.004:
             presses = (rng.choice(list(d.BUTTONS)),)
         if event == "drop" or "mark" in presses:
             drop_at = beat
-        show = d.step(show, d.Heard(0, beat, bpm, part, event, cued, next_drop), presses, LOOKS)
+        heard = d.Heard(0, beat, bpm, part, event, cued, next_drop, section, scores)
+        show = d.step(show, heard, presses, looks)
         x = d.xfade(show, beat)
         assert 0 <= x <= 1 and show.decks[0] != show.decks[1]
+        if show.change:                                     # the colours of the newest look are allowed ones
+            assert show.ground in looks[show.decks[not show.on_b]].get("grounds", ("night",))
+        values = d.outputs(show, heard, d.DEFAULTS)
+        colours = np.array([values[name] for name in d.GRADE])
         if last_x is not None:
+            if abs(x - last_x) != 1:                        # colours fade, only a cut jumps
+                assert np.abs(colours - grade).max() <= DT / 2 + 1e-9, (tick, show.feeling)
             if abs(x - last_x) > step / 2 + 1e-9:          # the shortest dissolve is 2 beats
                 assert abs(x - last_x) == 1 and beat - drop_at <= 8, (tick, last_x, x)
                 cuts += 1
             for deck, weight in ((0, 1 - last_x), (1, last_x)):
                 if show.decks[deck] != last_decks[deck]:
                     assert weight == 0, (tick, deck, last_x, x)
-        last_x, last_decks = x, show.decks
+        last_x, last_decks, grade = x, show.decks, colours
     assert cuts > 0
 
 
@@ -232,10 +260,11 @@ def test_the_light_changes_softly(chapter, press, drop):
     assert dims[-1] == pytest.approx(d.CHAPTERS[show.chapter].energy, abs=0.05)
 
 
-@pytest.mark.parametrize("beats, age, restored", [(1, 0, True), (7, 0, True), (20, 0, True), (7, 3600, False)])
-def test_a_restarted_director_does_not_cut(tmp_path, beats, age, restored):
+@pytest.mark.parametrize("beats, age, restored, choice", [(1, 0, True, None), (7, 0, True, None), (20, 0, True, None),
+                                                          (7, 3600, False, None), (20, 0, True, "love")])
+def test_a_restarted_director_does_not_cut(tmp_path, beats, age, restored, choice):
     """beats after a transition to the next chapter started: in its first half, its second half, after it."""
-    show = play(play(started(), 4, presses=("forward",)), beats)
+    show = play(play(d.replace(started(), choice=choice), 4, presses=("forward",)), beats)
     path = tmp_path / "show.json"
     d.write_json(path, d.saved_state(show, np.float64(play.beat)))     # the live clock counts in numpy
     os.utime(path, (time.time() - age,) * 2)
@@ -247,8 +276,10 @@ def test_a_restarted_director_does_not_cut(tmp_path, beats, age, restored):
     old, new = (d.outputs(s, h, d.DEFAULTS) for s, h in (
         (show, d.replace(heard, beat=play.beat)), (d.step(again, heard, (), LOOKS), heard)))
     assert (new["deckA"], new["deckB"], new["xfade"]) == (old["deckA"], old["deckB"], round(old["xfade"]))
-    for name in ("mainR", "mainG", "mainB", "accentR", "accentG", "accentB"):
+    for name in d.GRADE:
         assert new[name] == pytest.approx(old[name], abs=0.02)
+    after = d.step(again, heard, (), LOOKS)
+    assert after.feeling.emotion == (choice or "none") and (choice is None or after.change is None)
 
 
 @pytest.mark.parametrize("shift, grid", [(0.0, "mix"), (0.5, "stems")])
@@ -333,6 +364,7 @@ def test_vocals_gate_lyrics(vocals, fits):
 
 class Stub:
     """Stands in for the transcriber child and for the text screen."""
+    style = {"modes": {}}
 
     def __init__(self, *phrases, now=0.0):
         self.phrases, self.said, self.cue, self.now = list(phrases), [], None, now
@@ -510,8 +542,8 @@ def test_one_look_family_for_its_hold(chapter):
 def test_palettes_reload_and_knobs(tmp_path, text, loads):
     path = tmp_path / "palettes.json"
     path.write_text(text or json.dumps({c.name: [["ff0000", "ffffff"], ["00ff00", "ffffff"]] for c in d.CHAPTERS}))
-    palettes, seen = d.reload_palettes(d.PALETTES, None, path)
-    assert (palettes is not d.PALETTES) == loads and d.reload_palettes(palettes, seen, path)[0] is palettes
+    palettes, seen = d.reloaded(d.PALETTES, None, path)
+    assert (palettes is not d.PALETTES) == loads and d.reloaded(palettes, seen, path)[0] is palettes
     if loads:
         colour = lambda **knobs: d.palette_of(d.CHAPTERS[0], 0, palettes, **knobs)[:3]
         assert colour() == (1, 0, 0) and colour(pair=1.0) == (0, 1, 0)
@@ -520,6 +552,122 @@ def test_palettes_reload_and_knobs(tmp_path, text, loads):
         heard = d.Heard(0, play.beat + 0.1, 120, "groove")
         step = d.step(show, heard, (), LOOKS, palettes=palettes)
         assert 0 < max(abs(a - b) for a, b in zip(step.palette, show.palette)) < 0.02          # it fades
+
+
+def shown(show, looks):
+    return looks[show.decks[show.on_b]]
+
+
+def feelings_file(tmp_path, change):
+    data = json.loads(d.EMOTIONS_FILE.read_text())
+    change(data)
+    path = tmp_path / "emotions.json"
+    path.write_text(json.dumps(data))
+    return path
+
+
+@pytest.mark.parametrize("part", ["groove", "drop", "breakdown"])
+@pytest.mark.parametrize("name", ("none",) + d.emotion.EMOTIONS)
+def test_an_emotion_gives_its_looks_and_colours(name, part):
+    show = play(d.Show(choice=name), 24, part=part, looks=SHOW_LOOKS)
+    look, values = shown(show, SHOW_LOOKS), d.outputs(show, d.Heard(0, play.beat, 120, part), d.DEFAULTS)
+    colour = lambda key: [values[key + c] for c in "RGB"]
+    mix = [values[key] for key in ("spread", "shade", "pastel")]
+    if name == "none":                                          # the two colour picture of the chapter
+        assert (look["family"] == "field") == (part == "drop")             # the massive moment
+        chapter = d.palette_of(d.CHAPTERS[0], show.palette_i)
+        assert colour("main") + colour("accent") == pytest.approx(chapter, abs=0.01)
+        assert colour("main2") + colour("accent2") == pytest.approx(chapter, abs=0.01)
+        assert colour("bg") + mix == [0] * 6
+        return
+    prefs = d.FEELINGS["grounds"][part]
+    assert name in look["emotions"] and show.ground == next(g for g in prefs if g in look["grounds"])
+    palette = next(e for e in json.loads(d.EMOTIONS_FILE.read_text())["emotions"] if e["id"] == name)
+    palette = palette["palettes"][show.ground]
+    for key in ("main", "main2", "accent", "accent2", "bg"):
+        assert colour(key) == pytest.approx(d.rgb(palette[key][1:]), abs=0.01), key
+    assert mix == pytest.approx([palette["grade"][key] for key in ("Spread", "Shade", "Pastel")], abs=0.01)
+
+
+@pytest.mark.parametrize("allowed, part, massive", [(True, "drop", True), (False, "drop", False),
+                                                    (True, "groove", False)])
+def test_a_massive_moment_without_an_emotion(tmp_path, allowed, part, massive):
+    path = feelings_file(tmp_path, lambda data: data["show"]["massive"].update(allowed=allowed))
+    feelings = d.load_feelings(path)
+    show = play(d.Show(), 8, looks=SHOW_LOOKS, feelings=feelings)
+    show = play(show, 8, part=part, looks=SHOW_LOOKS, feelings=feelings, event="drop")
+    look = shown(show, SHOW_LOOKS)
+    assert (look["family"] == "field") == massive
+    assert not massive or "euphoria" in look["emotions"]
+
+
+@pytest.mark.parametrize("ids, visible, next_looks", [
+    (["love_warmth", "euphoria_tide", "euphoria_bloom"], 0, {2}),
+    (["love_warmth", "euphoria_tide", "euphoria_bloom"], 2, {1}),
+    (["euphoria_tide", "love_warmth", "euphoria_bloom"], 0, {2}),       # the other way round too
+    (["love_warmth", "euphoria_tide"], 0, {0}),                          # nothing else: stay
+])
+def test_two_looks_that_never_follow_each_other(ids, visible, next_looks):
+    looks = {n: SHOW_LOOKS[next(k for k, l in SHOW_LOOKS.items() if l["id"] == "field_" + i)]
+             for n, i in enumerate(ids)}
+    show = d.Show(decks=(visible, visible), feeling=d.emotion.State("euphoria", 1.0))
+    assert {d.pick(show, looks, "groove", seed)[0] for seed in range(30)} == next_looks
+
+
+@pytest.mark.parametrize("presses, choice, lamps", [
+    (("feel", "solo2"), "betrayal", {"feel", "solo2"}),
+    (("feel", "auto"), "calm", {"feel", "auto"}),                       # the ninth and tenth emotion
+    (("feel", "neutral"), "awe", {"feel", "neutral"}),
+    (("feel", "solo2", "solo2"), None, {"feel"}),                       # the chosen one again: automatic
+    (("feel", "solo2", "feel"), "betrayal", {"solo1"}),                 # page closed: the chapter lamps
+    (("feel", "solo2", "feel", "auto"), None, {"solo1", "auto"}),
+    (("neutral",), "none", {"solo1", "neutral"}),
+    (("solo2",), None, {"solo1", "auto"}),                              # page closed: no function
+])
+def test_an_emotion_by_hand(presses, choice, lamps):
+    show = started()
+    for name in presses:
+        show = play(show, 0.1, presses=(name,))
+    assert show.choice == choice and show.feeling.emotion == (choice or "none")
+    assert {k for k, on in d.leds(show, 1.0).items() if on and k in (*d.PADS, "feel")} == lamps
+
+
+@pytest.mark.parametrize("read, expected", [
+    (lambda cue: {"love": 0.8}, "love"), (lambda cue: {"love": 0.1}, "none"), (lambda cue: {}, "none"),
+    (lambda cue: None, "none"), (lambda cue: {}["broken"], "none"),
+])
+def test_the_lyrics_of_a_known_song_give_the_emotion(repeated, monkeypatch, read, expected):
+    song, library = repeated
+    monkeypatch.setattr(d.emotion, "read", read)
+    for h, show in d.timeline(song[8 * d.SR:30 * d.SR], library, SHOW_LOOKS):
+        pass
+    assert h.section[0] == "x" and show.feeling.emotion == expected
+
+
+@pytest.mark.parametrize("modes", [["slices"], None])
+def test_the_words_take_the_treatment_of_the_emotion(modes):
+    nothing = types.SimpleNamespace(show=lambda image: None, keep=lambda: None, close=lambda: None)
+    screen = Screen((320, 180), sender=nothing)
+    words = d.Words(Stub(), v.Curator(log_file=None), screen)
+    plain = screen.style["modes"]
+    words.feel(["slices"])
+    words.feel(modes)
+    for role in ("hero", "line"):
+        assert screen.style["modes"][role] == ({"loud": modes, "quiet": modes} if modes else plain[role])
+    assert screen.style["modes"]["texture"] == plain["texture"]
+    words.close()
+
+
+@pytest.mark.parametrize("change, loads", [
+    (lambda data: None, True),
+    (lambda data: data["emotions"][0]["palettes"]["night"].update(bg="red"), False),
+    (lambda data: data["emotions"][0]["transition"].update(mode="spin"), False),
+    (lambda data: data["emotions"].pop(), False),
+    (lambda data: data.pop("show"), False),
+])
+def test_wrong_emotion_settings_keep_the_old_ones(tmp_path, change, loads):
+    path = feelings_file(tmp_path, change)
+    assert (d.reloaded(d.FEELINGS, None, path, d.load_feelings)[0] is not d.FEELINGS) == loads
 
 
 @pytest.fixture(scope="module")
