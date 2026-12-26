@@ -19,14 +19,17 @@ Claude Code skills that generate, edit and verify Magic Music Visuals scenes (`.
 
 ## VJ show
 
-[vj-show](vj-show) is a live show for Magic that works from the sound of the Mac alone, with any music. Magic draws the picture. A helper program, the director, follows beats and song parts and chooses the looks. It has 64 looks, soft changes that become a hard cut only into a drop, a flash limit on the final picture, and sung words in the picture.
+[vj-show](vj-show) is a live show for Magic. An Akai MIDI Mix controls it inside Magic: 32 looks, 8 colours, 8 effect strips and a chaos knob. Nothing changes by itself, and no helper program runs. See [LIVE.md](vj-show/LIVE.md).
 
 ```bash
-vj-show/show            # installs what is missing, builds, opens Magic, starts the director
-vj-show/show --dry-run  # the same without Magic: says what it found
+vj-show/show            # builds, opens Magic
 ```
 
-You need a Mac, Magic and Homebrew. One step stays by hand: a Multi-Output Device in Audio MIDI Setup that sends the sound to your speakers and to BlackHole 2ch. An Akai MIDI Mix is optional.
+You need a Mac, Magic, an Akai MIDI Mix and a Multi-Output Device in Audio MIDI Setup that sends the sound to your speakers and to BlackHole 2ch.
+
+### The older automatic show
+
+A helper program, the director, follows beats and song parts and chooses the looks: `vj-show/build.py --open`, then `.venv/bin/python vj-show/director.py run`. The tables below are about this show.
 
 | Read | For |
 |---|---|

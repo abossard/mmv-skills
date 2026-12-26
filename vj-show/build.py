@@ -371,19 +371,19 @@ def restart_audio_output():
         raise RuntimeError(err)
 
 
-def heard_level(seconds=8):
-    """The first /vj/level above silence, else 0 after `seconds` (a gap between two songs passes), or None when
+def heard_level(address="/vj/level", seconds=8):
+    """The first level above silence, else 0 after `seconds` (a gap between two songs passes), or None when
     another program (the director) has the port."""
     end, level = time.time() + seconds, 0.0
     while level <= MIN_LEVEL and time.time() < end:
         try:
-            level = max(m.listen(OSC_OUT, 1).get("/vj/level", []), default=0.0)
+            level = max(m.listen(OSC_OUT, 1).get(address, []), default=0.0)
         except OSError:
             return None
     return level
 
 
-def open_show(path):
+def open_show(path, level_address="/vj/level"):
     """Opens the project in Magic and restarts the audio output. -> heard level."""
     subprocess.run(["open", "-a", m.MAGIC_APP, path], check=True)    # starts Magic if it does not run
     title = os.path.basename(path) + " - Editor"
@@ -402,7 +402,7 @@ def open_show(path):
                 raise
             time.sleep(3)
             continue
-        level = heard_level()
+        level = heard_level(level_address)
         if level is None or level > MIN_LEVEL:
             break
     return level
