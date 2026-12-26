@@ -28,6 +28,20 @@ Three pipelines. The rows are from the end-to-end run: audio plays into the modu
 - "fast" shown words are below 98 % against the lyric sheet. 99.6 % of them are in the sheet or are heard on the clean vocal stem.
 - Without the Apple engine (macOS before 26), each pipeline changes to the three other engines of default: 2 of 3 agree, in 2 windows, 3 words in a row. Offline: 99.0 %, 43.7 right words/min held-back, delay 3.6 s plus compute. It was not run end to end.
 
+## In the show: replay through the director
+The real `director.run` with the library off. Audio plays at real speed into a fake input, the director sends to a test port, Magic is not open. 23 English songs that no rule was chosen on (120 s from each), 6 instrumentals made from them, 5 excerpts with a non-English tag. The reference is the lyric sheet and three transcriptions of the voice that HTDemucs separates. `fast` and `light`: the first 12 songs and 3 instrumentals.
+
+| `--words` | Proven: precision (5 % to 95 %), words/min | On screen: precision (5 % to 95 %), words/min | Delay proven / on screen, median | Instrumentals |
+|---|---|---|---|---|
+| `default` | 99.1 % (98.4 to 99.6), 27.7 | 99.5 % (99.0 to 99.9), 13.5 | 4.6 / 5.8 s | 0 words |
+| `default`, the first 12 songs | 98.6 % (97.5 to 99.6), 26.4 | 99.7 % (99.2 to 100), 13.0 | 4.0 / 5.3 s | 0 words |
+| `fast` | 99.0 % (98.0 to 99.7), 12.8 | 99.2 % (97.5 to 100), 4.9 | 1.7 / 2.0 s | 0 words |
+| `light` | 97.8 % (96.7 to 99.4), 13.5 | 97.6 % (95.1 to 100), 5.1 | 2.4 / 3.2 s | 0 words |
+
+- The machine also did other work: the load average was 14 to 90. No free machine was measured.
+- `light` is below 98 % against the sheet. 99.2 % of its words on screen are in the sheet or are heard on the separated voice.
+- Non-English: the German and the French excerpt gave no word. The words on the three other excerpts came from songs that are sung in English: their tag was wrong.
+
 ## How this was measured
 
 | Item | Value |

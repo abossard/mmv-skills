@@ -8,7 +8,7 @@
 vj-show/show
 ```
 
-You need: an Apple Silicon Mac, Magic and Homebrew. One command starts the show: `vj-show/show`. It installs the rest. It needs no option and nothing from an earlier run. Type each command in a terminal, in the mmv-skills folder.
+You need: an Apple Silicon Mac, Magic and Homebrew. This one command starts the show and installs the rest. It needs no option and nothing from an earlier run. Type each command in a terminal, in the mmv-skills folder.
 
 1. **Connect and play music.** In Audio MIDI Setup, make a Multi-Output Device with your speakers and BlackHole 2ch. Select it as the sound output. Play music. If you have a MIDI Mix, connect it with its cable.
 2. **Start the show.** Run `vj-show/show`. It installs what is missing, checks the Mac, builds the show, opens it in Magic, restarts the audio output of Magic and starts the director. The first run needs the network and takes some minutes. A `FAIL` line tells you the fix. The terminal needs the macOS Accessibility permission. `Magic hears level ...`: good. `Magic hears nothing`: restart the audio output. Stop the director with Control+C.
@@ -22,7 +22,7 @@ Use an option only if you want the other behaviour.
 
 | `vj-show/show` and | Adds |
 | --- | --- |
-| `--words fast` | Words come sooner, about 2 s after the voice and not 5 s. Fewer words show. |
+| `--words fast` | Words come sooner, about 2 s after the voice and not 6 s. Fewer words show. |
 | `--words light` | Words from one speech engine: little load for the Mac. Fewer words show. |
 | `--library` | Keeps the songs that it hears, and knows the songs of `.venv/bin/python vj-show/director.py index <music folder>`: position, drops, stored words, emotion. |
 | `--online` | Song names (Shazam) and lyrics from the network. It sends sound and heard lines. |

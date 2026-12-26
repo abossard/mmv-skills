@@ -80,10 +80,10 @@ NOW = (                 # (what, how you know it, an example line of the directo
      "  45.0s  124.0 BPM beat    93.0 groove    level -18.2 dB  song -  cpu  9.1%  Magic fps 60.0"),
     ("Song name", "Only with `--online`: `name: artist - title`, after a search.", "name: artist - title"),
 )
-NEED = ("You need: an Apple Silicon Mac, Magic and Homebrew. One command starts the show: `%s`. It installs the rest. "
-        "It needs no option and nothing from an earlier run." % SHOW)
+NEED = ("You need: an Apple Silicon Mac, Magic and Homebrew. This one command starts the show and installs the rest. "
+        "It needs no option and nothing from an earlier run.")
 OPTIONS = (             # (option of the show command, what it adds). Without options nothing is kept and nothing is sent
-    ("--words fast", "Words come sooner, about 2 s after the voice and not 5 s. Fewer words show."),
+    ("--words fast", "Words come sooner, about 2 s after the voice and not 6 s. Fewer words show."),
     ("--words light", "Words from one speech engine: little load for the Mac. Fewer words show."),
     ("--library", "Keeps the songs that it hears, and knows the songs of `%s %s index <music folder>`: position, drops, "
      "stored words, emotion." % (PY, DIRECTOR)),

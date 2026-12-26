@@ -43,7 +43,7 @@ You need a Mac, Magic and Homebrew. One step stays by hand: a Multi-Output Devic
 | Cut on a known or armed drop | at most 100 ms after the downbeat | 42 ms |
 | Light follows a hit in the sound | at most 45 ms | 38 ms, without display and speakers |
 
-Not proven yet: the reaction of each look, soft changes, the stop of the director, the song position and the MIDI Mix with the current code, drops found in live music, and the show in the hands of a new operator. The words in the show do not reach their goal of 98 % right words, and they come late. A better word pipeline exists as a prototype and is not in the show.
+Not proven yet: the reaction of each look, soft changes, the stop of the director, the song position and the MIDI Mix with the current code, drops found in live music, and the show in the hands of a new operator. The words: in a replay through the director with 23 English songs that the word rules never saw, 99.5 % of the words on screen were right, 13 words a minute, and no word showed on 6 instrumentals. They come about 6 s after the voice, which misses the delay goal, and only English words show. The words in the Magic picture and gate 14 are not run with this code.
 
 13 looks use borrowed shaders that are not in this repository. The show skips them when they are missing. 8 looks have a non-commercial licence: see `licence` in [looks.json](vj-show/looks.json).
 
