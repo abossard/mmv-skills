@@ -9,6 +9,35 @@
 
 To stop, quit Magic. Nothing else runs.
 
+## The MIDI Mix at a glance
+
+```
+              1      2      3      4       5       6      7      8
+ top knob    look A look B speed  colour  second  CHAOS  sound  fade
+                                  turn    tone           follow time
+ middle knob which effect the strip uses
+ bottom knob how much the sound drives the strip
+ MUTE        look 1 to 8 of the bank                                  BANK < >
+ REC ARM     effect of the strip at full, while held                  SOLO (hold)
+ fader       TAPE   TEAR   SMEAR  WARP    MIRROR  CRUSH  BURN   HIT    master: brightness
+```
+
+## Play through once
+
+Start the music, then push **SEND ALL**.
+
+1. **MUTE** 1 to 8: eight looks. Push one again: its variant.
+2. **BANK** right: next bank of looks. There are 9. Bank 8 and 9 fill the screen.
+3. Hold **SOLO**, push **MUTE**: colour.
+4. Move **fader** 1 to 8 one at a time. Turn the **middle knob** of the strip to change the effect.
+5. Hold **REC ARM** buttons on the beat.
+6. Turn a **bottom knob** up: the drums now drive that strip.
+7. **Top knob 3**: stop and run. **Top knob 4**: turn the colours.
+8. **Top knob 8** up, then change the look: it fades.
+9. Hold **BANK** left, push **REC ARM** 1: text. Push it again: next style.
+10. **Top knob 6** up: chaos. Left again: calm.
+11. **Master fader** down: black.
+
 ## Controls
 
 Nothing changes by itself.
@@ -98,9 +127,9 @@ Stop the companion with Control+C.
 
 ## Looks and shaders
 
-`live_show.py` names the looks of each bank. `looks.json` describes them, and more looks that no bank uses yet. 13 looks use borrowed shaders that are not in this repository: `VJ_SHADER_ROOT` names their folder (default: `synesthesia-visuals/magic` next to the repository). `looks.json` holds the licence of each look.
+`live_show.py` names the looks of each bank. `looks.json` describes the looks that are not generators of Magic. 13 looks use borrowed shaders that are not in this repository: `VJ_SHADER_ROOT` names their folder (default: `synesthesia-visuals/magic` next to the repository). `looks.json` holds the licence of each look.
 
-A shader of `shaders/` writes three light amounts, not a colour: red is the main colour, green the accent colour, blue white. `S_Grade.fs` turns them into the colours of the SOLO buttons. Its float inputs, in this order: `Beat`, `Kick`, `Snare`, `Hat`, `Bass`, `Energy`, `Tension`, `Drop`, `ParamA`, `ParamB`, `Variant`. All motion comes from `Beat`. `tools/render.py` draws and lints a shader without Magic.
+A shader of `shaders/` writes three light amounts, not a colour: red is the main colour, green the accent colour, blue white. `S_Grade.fs` turns them into the chosen colour. Its float inputs, in this order: `Beat`, `Kick`, `Snare`, `Hat`, `Bass`, `Energy`, `Tension`, `Drop`, `ParamA`, `ParamB`, `Variant`. All motion comes from `Beat`. `tools/render.py` draws and lints a shader without Magic.
 
 ## Check
 
