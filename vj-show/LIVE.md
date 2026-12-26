@@ -16,8 +16,10 @@ Nothing changes by itself.
 | Control | Function |
 | --- | --- |
 | **MUTE** 1 to 8 | Look 1 to 8 of the bank. Push the same button again for its next variant |
-| **BANK** left, right | Other bank of 8 looks |
-| **SOLO** 1 to 8 | Colour: acid, blood, ice, violet and green, fire, toxic, white, dusk |
+| **BANK** left, right | Other bank of 8 looks. It changes when you let the button go |
+| Hold **SOLO**, push **MUTE** 1 to 8 | Colour: acid, blood, ice, violet and green, fire, toxic, white, dusk |
+| Hold **BANK** left, push **REC ARM** 1 to 8 | Line 1 to 8 of `text.txt` in the picture, while you hold REC ARM |
+| Hold **BANK** right, push **REC ARM** 1 to 8 | Line 9 to 16 |
 | **Fader** 1 to 8 | Amount of the effect strip. Down is off |
 | **REC ARM** 1 to 8 | The effect of the strip at full, while you hold it |
 | **Master fader** | Brightness |
@@ -56,6 +58,16 @@ Mirror, Colour Invert, Thermal Camera and RGB Strobe have no amount: they are on
 | 2 | fluids, particles, ribbons |
 | 3 | fractals, liquids and borrowed shaders |
 | 4 | generators of Magic: spectrum, stars, lines, noise, fractal, waveform, shapes |
+| 5 | void: few shapes in much black |
+| 6 | signal and light: data, dials, matrix, metaballs |
+| 7 | more terrain, ribbons and tunnels |
+| 8 | full screen: love and longing |
+| 9 | full screen: betrayal and euphoria |
+
+## Text
+
+`text.txt` holds the 16 lines, one line each. Change it, then run `vj-show/show` again. A long line is drawn smaller.
+Push the line that you showed last once more: it takes the next of the five styles. Another line keeps the style.
 
 ## Companion (optional)
 
@@ -74,7 +86,7 @@ Stop the companion with Control+C.
 | --- | --- |
 | `.venv/bin/python vj-show/companion.py` | Lamps of the MIDI Mix show the look, the colour and the effects that are on |
 | `... companion.py say "TEXT"` | Shows the text in the picture |
-| `... companion.py say` | Shows each line that you type or pipe in |
+| `... companion.py say` | Shows each line that you type or pipe in, for lyrics and other text that is not in `text.txt` |
 | `... companion.py auto --every 16` | Another look and colour each 16 seconds. It overrides MUTE and SOLO |
 
 ## Limits

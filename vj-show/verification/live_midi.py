@@ -145,6 +145,27 @@ def main():
     s = mg.tap(live.BANK_LEFT)
     check("BANK left from the first bank", s.get("Bank", 0) == len(live.BANKS) - 1, "Bank %d" % s.get("Bank", 0))
     mg.tap(live.BANK_RIGHT)
+    mg.tap(live.MUTE[2])                                    # tunnel_throat: nothing left of the centre
+    before_bank = mg.state.get("Bank", 0)
+    for held, line in ((live.BANK_LEFT, 0), (live.BANK_RIGHT, 9)):
+        styles = []
+        for push in range(2):
+            mg.down(held)
+            mg.read(0.1)
+            mg.down(live.REC[line % 8])
+            s = mg.read(0.8)
+            f = mg.frame("text_%d_%d" % (line + 1, push))
+            styles.append(s.get("TextStyle", 0))
+            amount, shown = s.get("Amount%d" % (line % 8 + 1), 0), s.get("TextLine", 0)
+            mg.up(live.REC[line % 8])
+            mg.up(held)
+            s = mg.read(1.0)
+            check("BANK + REC ARM: line %d, no punch" % (line + 1),
+                  shown == line and amount == 0 and side(f) > 0.02 and side(mg.frame("text_gone")) < 0.01,
+                  "line %d amount %.0f left side %.3f" % (shown + 1, amount, side(f)))
+            check("BANK + REC ARM keeps the bank", s.get("Bank", 0) == before_bank, "Bank %d" % s.get("Bank", 0))
+        check("the same line again: the next style", styles[1] == (styles[0] + 1) % 5, "%d -> %d" % tuple(styles))
+
     mg.tap(live.MUTE[4])
     before = mg.state.get("Variant", 0)
     s = mg.tap(live.MUTE[4])

@@ -60,7 +60,7 @@ class Mix:
         """(image, alpha, position) for demo_director.paste, bottom right."""
         image = Image.new("RGBA", (W, H), (0, 0, 0, 180))
         d = ImageDraw.Draw(image)
-        for y, text in ((54, "MUTE"), (68, "SOLO"), (82, "REC")):
+        for y, text in ((54, "MUTE"), (68, "+SOLO"), (82, "REC")):
             d.text((8, y), text, font=self.font, fill=(150, 150, 150, 255))
         for i in range(8):
             x = 48 + i * 32

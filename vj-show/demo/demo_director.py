@@ -37,7 +37,8 @@ W, H, FPS, RATE = 1280, 720, 30, 48000
 BUS = "IAC Driver MagicBus"
 FONT = "/System/Library/Fonts/Helvetica.ttc"
 TOP = dict(zip([name for name, _ in live.KNOBS], live.TOP))
-BANK_NAMES = ("tunnels and terrain", "fluids and particles", "fractals and liquids", "Magic generators")
+BANK_NAMES = ("tunnels and terrain", "fluids and particles", "fractals and liquids", "Magic generators", "void",
+              "signal and light", "terrain and ribbons", "full screen: love, longing", "full screen: betrayal, euphoria")
 
 
 # --- songs ------------------------------------------------------------------------------------------------------
@@ -156,20 +157,20 @@ def video_looks(desk):
         events.append(say(beat, "BANK %d  %s" % (bank + 1, BANK_NAMES[bank]),
                           "MUTE %d   %s" % (slot + 1, name.replace("_", " "))))
         events.append((beat, lambda n=n: desk.look(n)))
-    return "1_looks", "32 LOOKS", "BANK left and right, then MUTE 1 to 8", "Focus", 16, 128, events
+    return "1_looks", "%d LOOKS" % live.LOOKS, "BANK left and right, then MUTE 1 to 8", "Focus", 16, 4 * live.LOOKS, events
 
 
 def video_colours(desk):
     events = [(0, lambda: desk.look(look_number("fractal_voronoi")))]
     for i, (name, _, _) in enumerate(live.PALETTES):
-        events += [say(i * 4, "SOLO %d" % (i + 1), "colour: %s" % name), (i * 4, lambda i=i: desk.colour(i))]
+        events += [say(i * 4, "SOLO + MUTE %d" % (i + 1), "colour: %s" % name), (i * 4, lambda i=i: desk.colour(i))]
     events += [say(32, "TOP KNOB 4", "turns all colours"), (32, lambda: desk.colour(0))]
     events += ramp(32, 12, TOP["Hue"], 0, 127) + [(44.5, lambda: knob("Hue", 0))]
     events += [say(46, "TOP KNOB 5", "adds the next colour pair"), (46, lambda: desk.look(look_number("ribbon_aurora")))]
     events += ramp(46, 6, TOP["TwoTone"], 0, 127) + [(52, lambda: desk.colour(2)), (56, lambda: desk.colour(4))]
     events += [say(60, "SAME MUTE BUTTON AGAIN", "next variant of the look"), (60, lambda: knob("TwoTone", 0))]
     events += [(60 + 2 * k, lambda: desk.look(look_number("ribbon_aurora"))) for k in range(1, 4)]
-    return "2_colours", "8 COLOURS", "SOLO buttons and two knobs", "Stay High", 16, 68, events
+    return "2_colours", "8 COLOURS", "SOLO + MUTE and two knobs", "Stay High", 16, 68, events
 
 
 def video_strips(desk):

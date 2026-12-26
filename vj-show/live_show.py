@@ -4,7 +4,7 @@
     python3 vj-show/live_show.py [--open] [--midi "MIDI Mix"] [--midi-channel 1] [--size 1920x1080] [--out FILE]
 
 Picture: look (deck A to deck B) -> words -> palette -> hue turn -> 8 effect strips -> flash limit and brightness.
-Nothing changes by itself. A companion program can override controls with OSC on port 8000 (see companion.py):
+The words are a line of text.txt that the MIDI Mix shows, else the text of the companion. Nothing changes by itself. A companion program can override controls with OSC on port 8000 (see companion.py):
 /live/alive counts once a second, and without it every override ends.
 """
 import argparse
@@ -97,6 +97,16 @@ BANKS = (
     ("fractal_veins", "fractal_blocks", "fractal_voronoi", "fractal_lopy", "fluid_liquid_a", "fluid_liquid_burst",
      "tunnel_raylab", "particle_noise_cluster"),
     tuple(BUILT_IN),
+    ("void_horizon", "void_pendulum", "void_orrery", "void_beacons", "void_fold_wheel", "void_solids",
+     "grid_fold_blocks", "fluid_liquid_c"),
+    ("signal_data", "signal_dial", "signal_matrix", "signal_inner_matrix", "optic_metaballs", "optic_hypnoworm",
+     "optic_pool", "particle_dust"),
+    ("terrain_strata", "terrain_contour", "terrain_echo", "ribbon_loom", "ribbon_hose", "tunnel_towers",
+     "tunnel_xor_rings", "particle_interstellar"),
+    ("field_love_tenderness", "field_love_warmth", "field_love_closeness", "field_love_joy", "field_longing_far",
+     "field_longing_still", "field_longing_sink", "field_longing_gone"),
+    ("field_betrayal_cleave", "field_betrayal_press", "field_betrayal_rupture", "field_betrayal_coil",
+     "field_euphoria_bloom", "field_euphoria_dawn", "field_euphoria_tide", "particle_atera"),
 )
 LOOKS = sum(map(len, BANKS))
 
@@ -139,6 +149,10 @@ STRIPS = (
         ("RGB Strobe", {"Strobe Rates R": 2, "Strobe Rates G": 3, "Strobe Rates B": 4}))),
 )
 
+
+# The lines that the MIDI Mix can show: BANK left + REC ARM 1 to 8, BANK right + REC ARM for lines 9 to 16.
+TEXT_FILE = os.path.join(HERE, "text.txt")
+TEXT_LINES = 16
 
 # The controls that a companion can override: /live/<name, first letter small>. 0 gives the control back.
 OVERRIDES = ("Look", "Palette", "Words", "WordMode", "Black", "Bpm") + tuple("Fx%d" % n for n in range(1, 9))
@@ -212,6 +226,10 @@ def rising(name):
     return "(%s > 0.5 and %sLag < 0.5)" % (name, name)
 
 
+def falling(name):
+    return "(%s < 0.5 and %sLag > 0.5)" % (name, name)
+
+
 def noise(step, salt):
     """0..1, a new value for each step: chaos that needs no random source."""
     return "abs(frac(sin(%s*12.9898 + %g)*43758.5453))" % (step, salt)
@@ -247,9 +265,25 @@ def control_globals():
     out += [calc("Drop", "Amount8"), calc("Tension", "Chaos")]
 
     # looks
+    # text: a REC ARM button pushed while a BANK button is held shows a line while it is held
+    pressed = "max(%s)" % ", ".join("Punch%d" % n for n in range(1, 9))
+    out += [calc("Shift", "if (max(BankDown, BankUp) > 0.5, 1, 0)"),
+            calc("TextHeld", "if (%s > 0.5 and (Shift > 0.5 or y > 0.5), 1, 0)" % pressed),
+            calc("TextLine", "if (Shift > 0.5 and %s > 0.5, %s + if (BankUp > 0.5, 8, 0), y)"
+                 % (pressed, first_held("Punch", 8, lambda i: i))),
+            calc("TextTap", "TextHeld * (TextLine + 1)"),
+            # the line that was shown last, pushed again: the next style
+            calc("TextStyle", "if (TextTap > 0.5 and TextTapLag < 0.5 and TextLine == TextLineLag, (y + 1) % 5, y)", 4),
+            calc("TextTapLag", "TextTap"), calc("TextLineLag", "if (TextHeld > 0.5, TextLine, y)"),
+            calc("TextLevel", "y + max(0 - Dt/0.4, min(Dt/0.12, TextHeld - y))"),
+            calc("TextOn", "if (TextLevel > 0.001, 1, 0)"),
+            calc("TextRows", "if (TextStyle == 4, 7, 1)", 1)]
+
+    # a BANK button changes the bank when it is let go, unless it showed a text meanwhile
     out += [calc("Slot", first_held("Look", 8, lambda i: i)),
-            calc("Bank", "(if (%s, y + 1, if (%s, y + %d, y))) %% %d"
-                 % (rising("BankUp"), rising("BankDown"), len(BANKS) - 1, len(BANKS))),
+            calc("BankUsed", "if (%s or %s, 0, if (TextHeld > 0.5, 1, y))" % (rising("BankUp"), rising("BankDown"))),
+            calc("Bank", "(if (%s and BankUsed < 0.5, y + 1, if (%s and BankUsed < 0.5, y + %d, y))) %% %d"
+                 % (falling("BankUp"), falling("BankDown"), len(BANKS) - 1, len(BANKS))),
             calc("BankUpLag", "BankUp"), calc("BankDownLag", "BankDown"),
             calc("Press", "max(%s)" % ", ".join("Look%d" % n for n in range(1, 9))),
             # the button of the look that plays, pushed again: the next variant
@@ -281,7 +315,8 @@ def control_globals():
     for n, (_, sound, _effects) in enumerate(STRIPS, 1):
         hit = "Chaos%d" % n
         out += [calc(hit, "if (%s < Chaos*0.3, 1, 0)" % noise("Step", 7 * n)),
-                calc("Amount%d" % n, "max(Punch{0}, {1}, min(1, Fader{0} + Sound{0}*{2}D), min(1, Fx{0}Over))"
+                calc("Amount%d" % n, "max(Punch{0}*(1 - TextHeld), {1}, min(1, Fader{0} + Sound{0}*{2}D), "
+                     "min(1, Fx{0}Over))"
                      .format(n, hit, sound)),
                 calc("Effect%d" % n, "if (Amount%d > 0.02, 1 + floor(if (%s > 0.5, %s, Pick%d)*2.999), 0)"
                      % (n, hit, noise("Step", 11 * n), n))]
@@ -290,13 +325,15 @@ def control_globals():
     out += [calc("Lamp" + name, "%s + if (floor(Time) != floor(TimeLag), 0.001, 0)" % name) for name in ("Slot", "Palette")]
 
     out += [calc("Level", "Master * (1 - min(max(BlackOver, 0), 1))", 1),
-            calc("TextMode", "floor(WordModeOver + 0.5)")]
+            calc("TextAmount", "max(WordsOver, TextLevel)"),
+            calc("TextMode", "if (TextOn > 0.5, TextStyle, floor(WordModeOver + 0.5))")]
     return out
 
 
 # State for the companion (lamps) and for checks, sent to port 8001.
 STATE = (["Look", "Bank", "Slot", "Palette", "LampSlot", "LampPalette", "Variant", "Xfade", "Level", "Beat", "Speed", "Alive"]
-         + ["Amount%d" % n for n in range(1, 9)] + ["Effect%d" % n for n in range(1, 9)])
+         + ["Amount%d" % n for n in range(1, 9)] + ["Effect%d" % n for n in range(1, 9)]
+         + ["TextHeld", "TextLine", "TextStyle"])
 
 LOOK_LINKS = {"beat": "LookBeat", "kick": "KickD", "snare": "SnareD", "hat": "HatD", "bass": "BassD",
               "energy": "EnergyD", "drop": "Drop",
@@ -434,6 +471,24 @@ def strip_stage(mix, picture, n, effects):
     return picture
 
 
+def text_lines(path=TEXT_FILE):
+    """The TEXT_LINES lines that the MIDI Mix shows; a missing line is empty."""
+    with open(path, encoding="utf-8") as f:
+        lines = [line.strip().upper() for line in f if line.strip()]
+    return (lines + [" "] * TEXT_LINES)[:TEXT_LINES]
+
+
+def words_image(mix):
+    """The text image of W_words: the stream of the companion, or while the MIDI Mix shows a line, that line drawn by
+    Magic. A long line is drawn smaller, so that each line fits the frame."""
+    texts = [mix.node("Text", {"Text": line, "Font": "Helvetica Neue", "Bold": 1,
+                               "Size": round(min(28.0, 190 / len(line)), 1)}) for line in text_lines()]
+    chosen = mix.node("InputSelector", {"Input #": ("global:TextLine",)}, inputs=texts)
+    own = mix.node("T_Text", {"Rows": ("global:TextRows", [], 1)}, inputs=[chosen], isf=shader("T_Text"))
+    stream = mix.node("SyphonClient", {"Server": WORDS_STREAM})
+    return mix.node("InputSelector", {"Input #": ("global:TextOn",)}, inputs=[stream, own])
+
+
 def project(size=(1920, 1080), midi=MIDI_DEVICE, channel=1):
     """-> (project root, notes)."""
     b = m.Builder(syphon="VJ", size=size, fps=60, audio_device=AUDIO_DEVICE, osc_in=OSC_IN)
@@ -464,10 +519,9 @@ def project(size=(1920, 1080), midi=MIDI_DEVICE, channel=1):
                       inputs=[mix.scene_module(s) for s in scenes], power=("global:Power" + d,)) for d in "AB"]
     picture = mix.node("S_Transition", {"Progress": ("global:Xfade",), "Mode": 0}, inputs=decks,
                        isf=shader("S_Transition"))
-    stream = mix.node("SyphonClient", {"Server": WORDS_STREAM})
-    links = dict(LOOK_LINKS, wordlevel="WordsOver", wordmode="TextMode")
+    links = dict(LOOK_LINKS, wordlevel="TextAmount", wordmode="TextMode")
     picture = mix.node("W_words", dict(linked(shader("W_words"), links), **word_style()),
-                       inputs=[picture, stream], isf=shader("W_words"))
+                       inputs=[picture, words_image(mix)], isf=shader("W_words"))
     picture = mix.node("S_Grade", linked(shader("S_Grade"), GRADE_LINKS), inputs=[picture], isf=shader("S_Grade"))
     picture = mix.node("HueSaturation", {"Hue": ("global:Hue",)}, inputs=[picture])
     for n, (_, _, effects) in enumerate(STRIPS, 1):

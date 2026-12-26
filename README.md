@@ -19,7 +19,7 @@ Claude Code skills that generate, edit and verify Magic Music Visuals scenes (`.
 
 ## VJ show
 
-[vj-show](vj-show) is a live show for Magic. An Akai MIDI Mix controls it inside Magic: 32 looks, 8 colours, 8 effect strips and a chaos knob. Nothing changes by itself, and no helper program runs. An optional companion shows typed text, changes looks by itself and lights the lamps of the MIDI Mix.
+[vj-show](vj-show) is a live show for Magic. An Akai MIDI Mix controls it inside Magic: 72 looks, 8 colours, 8 effect strips, 16 lines of text and a chaos knob. Nothing changes by itself, and no helper program runs. An optional companion shows typed text, changes looks by itself and lights the lamps of the MIDI Mix.
 
 ```bash
 vj-show/show            # builds, opens Magic
