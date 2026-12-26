@@ -3,6 +3,7 @@
 # `vj-show/show` runs `ensure`: install what is missing, then doctor. uv takes the package index from its own
 # settings (UV_INDEX_URL or uv.toml), else PyPI.
 set -uo pipefail
+export ORT_DISABLE_TELEMETRY=1      # onnxruntime sends usage data to Microsoft without it
 
 SHOW="$(cd "$(dirname "$0")" && pwd)"
 VENV="$(dirname "$SHOW")/.venv"
@@ -17,7 +18,7 @@ need() {   # command or test that says it is there, brew name
 
 install() {
   # uv does not read pip's settings: take over a package index that pip is set to use
-  if [ -z "$UV_INDEX_URL" ]; then
+  if [ -z "${UV_INDEX_URL:-}" ]; then
     index=$(pip3 config list 2>/dev/null | sed -n "s/^global\.index-url='\(.*\)'$/\1/p" | tail -1)
     [ -n "$index" ] && export UV_INDEX_URL="$index"
   fi

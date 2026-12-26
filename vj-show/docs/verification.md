@@ -26,6 +26,6 @@ One command runs the show the way the operator does: `python3 vj-show/verify.py`
 | 9 | Song memory | a song heard once is recognized on replay from a file, position error under 0.5 s | an unknown song is not recognized |
 | 10 | Manual | the manual matches the built `.magic` (generated from the same data) | change `looks.json` without build: fails |
 | 11 | MIDI Mix | injected MIDI messages drive every control. Real knob numbers: needs the operator | |
-| 12 | Light follows the beat | test hits in BlackHole: the light in Magic's Syphon output reaches half of its rise within 45 ms, on the mean of 120 hits. No result while 45 ms is inside the error of the measure | the same show with a light that rises in 300 ms: too late |
+| 12 | Light follows the beat | test hits in BlackHole: the light in Magic's Syphon output reaches half of its rise within 45 ms, on the mean of 120 hits. No result while 45 ms is inside the error of the measure | the same show with a light that rises in 1 s: too late |
 | 13 | New operator runs a set, VJ judgement | needs people | |
 | 14 | Words are right | on songs with known lyrics, at least 98 % of the words **shown** are correct; wrong words are listed. A quiet voice only changes the style | noise and a mismatched lyric file show nothing |

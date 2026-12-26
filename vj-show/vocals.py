@@ -32,6 +32,7 @@ import os
 import platform
 import queue
 import re
+import signal
 import sqlite3
 import subprocess
 import threading
@@ -758,6 +759,7 @@ def _listen(recognizer, jobs: queue.Queue, hints: queue.Queue, events):
 
 
 def _child(chunks, events, variant: str, online: bool, library: Path | None):
+    signal.signal(signal.SIGINT, signal.SIG_IGN)     # Control+C stops the director, and the director stops this
     os.nice(5)                       # Magic and the director come first
     try:
         finder = (Finder(library / "heard-lyrics", online, library / "lyrics.db") if library

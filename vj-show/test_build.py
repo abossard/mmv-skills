@@ -59,7 +59,7 @@ class Project(unittest.TestCase):
         live = next(x for x in self.root.iter("Layer") if x.get("name") == "Source 0").get("id")
         nodes = [{v.get("name"): v.get("value") for v in n.iter("InputValue")} for n in self.root.iter("Node")]
         heard = [n for n in nodes if "InputWave" in n or "InputFFT" in n]
-        own = [x for x in LOOKS if '"inputWave"' in build.read_isf(build.steps(x["generator"])[0][1] or os.devnull)]
+        own = [x for x in HERE_LOOKS if '"inputWave"' in build.read_isf(build.steps(x["generator"])[0][1] or os.devnull)]
         self.assertEqual(len(heard), len(own))
         self.assertGreaterEqual(len(own), 12)
         for values in heard:

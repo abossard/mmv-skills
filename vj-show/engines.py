@@ -6,6 +6,7 @@ download() fetches the models once. Nothing else here uses the network.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from math import gcd
 from pathlib import Path
@@ -146,6 +147,7 @@ class Meter:
     """Level of the voice relative to the mix, in dB, from a light stem model on the CPU."""
 
     def __init__(self):
+        os.environ["ORT_DISABLE_TELEMETRY"] = "1"      # it sends usage data to Microsoft without it
         import onnxruntime as ort
         options = ort.SessionOptions()
         options.intra_op_num_threads = 2

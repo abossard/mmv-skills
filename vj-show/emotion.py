@@ -9,6 +9,7 @@ import argparse
 import functools
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 from typing import NamedTuple
@@ -115,6 +116,7 @@ def read(cue, folder=CACHE):
 @functools.cache
 def text_model():
     """lines -> {label: probability}, the mean over groups of four lines. CPU only."""
+    os.environ["ORT_DISABLE_TELEMETRY"] = "1"          # it sends usage data to Microsoft without it
     import onnxruntime as ort
     from tokenizers import Tokenizer
     names = json.loads((MODEL / "config.json").read_text())["id2label"]

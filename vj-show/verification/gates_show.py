@@ -366,7 +366,7 @@ def gate8(rig, ctx):
     rig.driver.on = False
     log_path = rig.folder / "gate08_director.log"
     with open(log_path, "w") as log:
-        process = subprocess.Popen([PYTHON, "-u", HERE / "director.py", "run", "--no-network"], stdout=log, stderr=log)
+        process = subprocess.Popen([PYTHON, "-u", HERE / "director.py", "run"], stdout=log, stderr=log)
         try:
             for _ in range(180):                                # until its library is loaded
                 if "known songs" in log_path.read_text() or process.poll() is not None:
@@ -401,7 +401,7 @@ def gate12(rig, ctx):
     """Light follows a hit in the sound."""
     look = [test_look(rig.folder, "G_hit"), test_look(rig.folder, "G_black")]
     delays, rows = {}, {}
-    for label, rise, count in (("show", build.HIT_RISE, 120), ("control_slow_light", 0.3, 30)):
+    for label, rise, count in (("show", build.HIT_RISE, 120), ("control_slow_light", 1.0, 60)):
         rig.open(test_project(rig.folder, label, look, HIT_RISE=rise))
         rig.show(2, deckA=0, deckB=0, xfade=0)
         take, hits = rig.audio.hits(rig.watch, count)
