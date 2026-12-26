@@ -26,7 +26,7 @@ To stop, quit Magic. Nothing else runs.
 
 Start the music, then push **SEND ALL**.
 
-1. **MUTE** 1 to 8: eight looks. Push one again: its variant.
+1. **MUTE** 1 to 8: eight looks. Push one again: its variant. Go to another look and back: the variant is still there.
 2. **BANK** right: next bank of looks. There are 9. Bank 8 and 9 fill the screen.
 3. Hold **SOLO**, push **MUTE**: colour.
 4. Move **fader** 1 to 8 one at a time. Turn the **middle knob** of the strip to change the effect.
@@ -44,7 +44,7 @@ Nothing changes by itself.
 
 | Control | Function |
 | --- | --- |
-| **MUTE** 1 to 8 | Look 1 to 8 of the bank. Push the same button again for its next variant |
+| **MUTE** 1 to 8 | Look 1 to 8 of the bank. Push the same button again for its next variant. Each look keeps its variant until the show restarts |
 | **BANK** left, right | Other bank of 8 looks. It changes when you let the button go |
 | Hold **SOLO**, push **MUTE** 1 to 8 | Colour: acid, blood, ice, violet and green, fire, toxic, white, dusk |
 | Hold **BANK** left, push **REC ARM** 1 to 8 | Line 1 to 8 of `text.txt` in the picture, while you hold REC ARM |

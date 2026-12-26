@@ -171,6 +171,11 @@ def main():
     s = mg.tap(live.MUTE[4])
     check("the same button again: next variant", s.get("Variant", 0) == (before + 1) % 4,
           "%d -> %d" % (before, s.get("Variant", 0)))
+    kept = mg.tap(live.MUTE[4]).get("Variant", 0)
+    other = mg.tap(live.MUTE[1]).get("Variant", 0)
+    s = mg.tap(live.MUTE[4])
+    check("each look keeps its variant", kept != other and s.get("Variant", 0) == kept,
+          "look 5: %d, look 2: %d, look 5 again: %d" % (kept, other, s.get("Variant", 0)))
 
     colours = []
     for i, (name, _, _) in enumerate(live.PALETTES):

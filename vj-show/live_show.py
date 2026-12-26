@@ -286,8 +286,8 @@ def control_globals():
                  % (falling("BankUp"), falling("BankDown"), len(BANKS) - 1, len(BANKS))),
             calc("BankUpLag", "BankUp"), calc("BankDownLag", "BankDown"),
             calc("Press", "max(%s)" % ", ".join("Look%d" % n for n in range(1, 9))),
-            # the button of the look that plays, pushed again: the next variant
-            calc("Variant", "if (Slot != SlotLag, 0, if (%s, (y + 1) %% 4, y))" % rising("Press")),
+            # the button of the look that plays, pushed again: the next variant of that look
+            calc("NextVariant", "if (%s and Slot == SlotLag, 1, 0)" % rising("Press")),
             calc("SlotLag", "Slot"), calc("PressLag", "Press"),
             calc("Look", "if (LookOver > 0.5, min(%d, floor(LookOver - 0.5)), Bank*8 + Slot)" % (LOOKS - 1)),
             # deck change: a new look goes to the hidden deck
@@ -328,6 +328,12 @@ def control_globals():
             calc("TextAmount", "max(WordsOver, TextLevel)"),
             calc("TextMode", "if (TextOn > 0.5, TextStyle, floor(WordModeOver + 0.5))")]
     return out
+
+
+def variant_globals(looks):
+    """Each look remembers its own variant. Variant is that of the look that plays."""
+    own = [calc("Variant%d" % n, "if (NextVariant > 0.5 and Bank*8 + Slot == %d, (y + 1) %% 4, y)" % n) for n in looks]
+    return own + [calc("Variant", " + ".join("Variant%d*(Look == %d)" % (n, n) for n in looks))]
 
 
 # State for the companion (lamps) and for checks, sent to port 8001.
@@ -511,7 +517,7 @@ def project(size=(1920, 1080), midi=MIDI_DEVICE, channel=1):
     controls = midi_globals()
     for name, _source in controls:
         b.glob(name)
-    globals_ = audio_globals() + control_globals() + [calc("Variant%d" % n, "Variant") for n in set(variants)]
+    globals_ = audio_globals() + control_globals() + variant_globals(sorted(set(variants)))
     for spec in globals_:
         b.glob(*spec)
 
