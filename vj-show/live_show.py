@@ -377,7 +377,7 @@ def stand_ins(looks):
         return {}, []
     if not here:
         raise ValueError("no look has its shader files: set VJ_SHADER_ROOT")
-    shown = {n: next((x for x in here if x["family"] == look["family"]), here[0]) for n, look in gone.items()}
+    shown = {n: next((x for x in here if x.get("family") == look["family"]), here[0]) for n, look in gone.items()}
     return shown, ["%d looks skipped, their shaders are not under %s (set VJ_SHADER_ROOT). Their numbers show another "
                    "look: %s" % (len(gone), SHADER_ROOT, ", ".join(look["id"] for look in gone.values()))]
 
