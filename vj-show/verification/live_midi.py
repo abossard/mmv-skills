@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End to end: MIDI Mix messages -> Magic -> picture and state. No companion, no director.
+"""End to end: MIDI Mix messages -> Magic -> picture and state. No companion needed.
 
     .venv/bin/python vj-show/verification/live_midi.py
 
@@ -7,7 +7,6 @@ Builds the live show for the IAC Driver (so that messages can be sent as the MID
 running Magic, operates every control and checks the state that Magic reports and the picture it shows. Play music into
 BlackHole 2ch during the run. Frames and report: vj-show/out/live-check/.
 """
-import os
 import signal
 import socket
 import struct
@@ -25,7 +24,7 @@ HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 import companion  # noqa: E402
 import live_show as live  # noqa: E402
-from live_show import build, m  # noqa: E402
+from live_show import m  # noqa: E402
 
 OUT = HERE / "out" / "live-check"
 BUS = "IAC Driver MagicBus"
@@ -41,7 +40,7 @@ class Magic:
 
     def listen(self):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.sock.bind(("127.0.0.1", build.OSC_OUT))
+        self.sock.bind(("127.0.0.1", live.OSC_OUT))
         self.sock.settimeout(0.05)
 
     def read(self, seconds=0.4):
@@ -83,7 +82,7 @@ class Magic:
 
     def osc(self, address, value):
         pad = lambda b: b + b"\0" * (4 - len(b) % 4)
-        self.sock.sendto(pad(address.encode()) + pad(b",f") + struct.pack(">f", value), ("127.0.0.1", build.OSC_IN))
+        self.sock.sendto(pad(address.encode()) + pad(b",f") + struct.pack(">f", value), ("127.0.0.1", live.OSC_IN))
 
 
 results = []
@@ -113,7 +112,7 @@ def play_beat(rate=48000):
     snare = np.convolve(noise, np.ones(8) / 8, "same") * np.exp(-t / 0.06)
     hat = fizz * (np.exp(-t / 0.02) + np.exp(-((t - 0.25) % 0.5) / 0.02))
     beat = 0.5 * kick + 0.4 * np.roll(snare, rate // 4) + 0.2 * hat
-    sounddevice.play(np.column_stack([beat, beat]).astype(np.float32), rate, device=build.AUDIO_DEVICE, loop=True)
+    sounddevice.play(np.column_stack([beat, beat]).astype(np.float32), rate, device=live.AUDIO_DEVICE, loop=True)
 
 
 def main():
@@ -123,10 +122,10 @@ def main():
     m.write(str(project), root)
     print("\n".join(notes))
     play_beat()
-    heard = build.open_show(str(project), "/live/state/heard")
+    heard = live.open_show(str(project))
     mg = Magic()
     s = mg.read(3)
-    check("Magic hears BlackHole", s.get("heard", 0) > build.MIN_LEVEL, "level %.3f" % s.get("heard", 0))
+    check("Magic hears BlackHole", s.get("heard", 0) > live.MIN_LEVEL, "level %.3f" % s.get("heard", 0))
     first = mg.frame("00_start")
     check("start: a picture without any control", first.mean() > 0.01, "mean %.3f" % first.mean())
 

@@ -2,7 +2,7 @@
 
 ## Start
 
-1. Send the sound of the Mac to BlackHole 2ch (Multi-Output Device).
+1. Once: `brew install blackhole-2ch`, then make a Multi-Output Device in Audio MIDI Setup with your speakers and BlackHole 2ch. Send the sound of the Mac to it.
 2. Connect the MIDI Mix. It must send on MIDI channel 1 (factory setting).
 3. Run `vj-show/show`.
 4. Push **SEND ALL** on the MIDI Mix. The show then knows where each knob and fader is.
@@ -59,7 +59,16 @@ Mirror, Colour Invert, Thermal Camera and RGB Strobe have no amount: they are on
 
 ## Companion (optional)
 
-It needs the Python packages (`vj-show/setup.sh install`). Stop it with Control+C.
+It needs the Python packages. Install them once, in the mmv-skills folder:
+
+```sh
+uv venv -p 3.12 .venv
+uv pip install -p .venv/bin/python -r vj-show/requirements.txt
+```
+
+`uv` does not read the settings of `pip`: if `pip` uses its own package index, set `UV_INDEX_URL` to it.
+
+Stop the companion with Control+C.
 
 | Command | Effect |
 | --- | --- |
@@ -73,8 +82,16 @@ It needs the Python packages (`vj-show/setup.sh install`). Stop it with Control+
 - The lamps need the companion. Magic cannot send MIDI.
 - A knob or fader that is fully left or down when you push SEND ALL keeps its start value until you move it.
 - A flash limit stays on the final picture, also for RGB Strobe and Colour Invert.
-- The kick, snare and hi-hat need the audio input of Magic. `vj-show/show` restarts it. After you open the file by hand, restart it yourself (MANUAL.md, "No movement").
+- The kick, snare and hi-hat need the audio input of Magic. `vj-show/show` restarts it. After you open the file by hand, restart it yourself: **Window > Input Sources Window...**, the drop-down button (top right), **Audio Output Device**, **Restart Output Device**.
+
+## Looks and shaders
+
+`live_show.py` names the looks of each bank. `looks.json` describes them, and more looks that no bank uses yet. 13 looks use borrowed shaders that are not in this repository: `VJ_SHADER_ROOT` names their folder (default: `synesthesia-visuals/magic` next to the repository). `looks.json` holds the licence of each look.
+
+A shader of `shaders/` writes three light amounts, not a colour: red is the main colour, green the accent colour, blue white. `S_Grade.fs` turns them into the colours of the SOLO buttons. Its float inputs, in this order: `Beat`, `Kick`, `Snare`, `Hat`, `Bass`, `Energy`, `Tension`, `Drop`, `ParamA`, `ParamB`, `Variant`. All motion comes from `Beat`. `tools/render.py` draws and lints a shader without Magic.
 
 ## Check
+
+`.venv/bin/python -m pytest vj-show/test_live_show.py vj-show/tools` checks the built project and the flash limit without Magic.
 
 `.venv/bin/python vj-show/verification/live_midi.py` operates each control in Magic over the IAC Driver and checks the state and the picture. Frames: `vj-show/out/live-check/`.

@@ -19,7 +19,7 @@ import time
 import mido
 
 import live_show as live
-from live_show import build, m
+from live_show import m
 
 LAMP_CHECK = 0.05       # s between two looks at the state
 BPM = 120.0             # the clock of the texts
@@ -53,15 +53,15 @@ def run(texts=None, every=None):
     """texts: a queue of texts to show, or None. every: seconds between two automatic steps, or None."""
     send = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     back = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    back.bind(("127.0.0.1", build.OSC_OUT))
+    back.bind(("127.0.0.1", live.OSC_OUT))
     back.setblocking(False)
-    name = next((n for n in mido.get_output_names() if build.MIDI_DEVICE in n), None)
+    name = next((n for n in mido.get_output_names() if live.MIDI_DEVICE in n), None)
     lamp = mido.open_output(name) if name else None
     screen = None
     if texts is not None:
         from words import Screen
         screen = Screen((1920, 1080))
-    put = lambda address, value: send.sendto(osc(address, value), ("127.0.0.1", build.OSC_IN))
+    put = lambda address, value: send.sendto(osc(address, value), ("127.0.0.1", live.OSC_IN))
     state, lit, alive, beat_at, step_at = {}, {}, 0, 0.0, 0.0
     busy_until = 3.0        # Magic needs a moment to connect to the new text stream
     start = time.monotonic()

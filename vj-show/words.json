@@ -1,44 +1,4 @@
 {
-  "_help": "Edit during a show, the curator reloads this file. Times in seconds.",
-  "proof": {
-    "lyrics_min_run": 3,
-    "max_age_seconds": 10
-  },
-  "pace_step": 1.5,
-  "roles": {
-    "min_gap": 4.0,
-    "hero": {
-      "min_gap": 10.0,
-      "hold": 2.0,
-      "tension": 0.6,
-      "drop": 0.5
-    },
-    "line": {
-      "min_words": 3,
-      "hold_per_word": 0.35,
-      "hold_min": 2.0,
-      "hold_max": 6.0
-    },
-    "texture": {
-      "hold": 4.0
-    }
-  },
-  "style": [
-    {
-      "max_level_db": -16,
-      "name": "whisper",
-      "brightness": 0.35
-    },
-    {
-      "max_level_db": -9,
-      "name": "soft",
-      "brightness": 0.65
-    },
-    {
-      "name": "full",
-      "brightness": 1.0
-    }
-  ],
   "typography": {
     "margin": 0.07,
     "horizon": 0.36,

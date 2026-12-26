@@ -15,14 +15,14 @@ S_Grade is added at the end (before S_Safety) unless --raw. A chain that starts 
 --variants sweeps Variant on every stage but the S_ ones; 'S_Grade:Variant=2' in the chain sets the grade's.
 --beats picks the sheet and time frames, --from/--to the video range.
 
-The inputs of DESIGN.md come from score(): a fixed fake song at 124 BPM, intro 0-32 beats, build 32-64,
+The shader inputs of LIVE.md come from score(): a fixed fake song at 124 BPM, intro 0-32 beats, build 32-64,
 drop 64-128, breakdown 128-160. Chains with persistent buffers are stepped frame by frame from beat 0.
 
 sheet  one row per chain and variant, one column per beat. Prints lit share (brightest channel > 0.1) and black
        share (< 0.03) of every frame.
 time   GPU time per frame of the whole chain (GL timer query, median), with lit and black share.
 lint   mmv-shaders-isf-glsl/scripts/isf_lint.py, plus: files in vj-show/shaders are linted --strict, and G_, M_,
-       F_ there declare exactly the DESIGN.md float inputs in order (M_, F_ also inputImage).
+       F_ there declare exactly the LIVE.md float inputs in order (M_, F_ also inputImage).
 
 Renderer: GL 4.1 core with GLSL 1.20 names mapped on top, so it accepts more than Magic does; lint narrows that.
 A .vs file next to the .fs is used. --image NAME=FILE.png feeds a further image input.
@@ -50,7 +50,7 @@ import magicproj  # noqa: E402
 
 CONTRACT = ["Beat", "Kick", "Snare", "Hat", "Bass", "Energy", "Tension", "Drop", "ParamA", "ParamB", "Variant"]
 BPM = 124.0
-SOUND = {"audio": "inputWave", "audioFFT": "inputFFT"}    # the names that build.py links to the live source
+SOUND = {"audio": "inputWave", "audioFFT": "inputFFT"}    # the names that live_show.py links to the live source
 RATE, WAVE, SPECTRUM = 44100, 1024, 2048                    # sample rate, samples of the waveform, of the spectrum
 SHEET_BEATS = (8.1, 28.5, 48.05, 62.6, 64.05, 97.1, 144.5)
 GLSL_TYPE = {"float": "float", "bool": "bool", "event": "bool", "long": "int", "color": "vec4", "point2D": "vec2",

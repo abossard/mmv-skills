@@ -1,8 +1,7 @@
 """The built project, and the two show shaders S_Transition and S_Safety rendered headless.
 
-    .venv/bin/python -m unittest discover -s vj-show -p test_build.py
+    .venv/bin/python -m pytest vj-show/test_live_show.py vj-show/tools
 """
-import json
 import os
 import sys
 import unittest
@@ -15,72 +14,69 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "tools"))
-import build  # noqa: E402
+import live_show as live  # noqa: E402
 import render  # noqa: E402
 
-m = build.m
+m = live.m
 W, H = 320, 180
-with open(os.path.join(HERE, "looks.json"), encoding="utf-8") as f:
-    LOOKS = json.load(f)["looks"]
-HERE_LOOKS = [look for look in LOOKS if not build.absent(look)]   # borrowed shaders can be missing
+LOOKS = live.all_looks()                                           # the looks of the banks, in bank order
+HERE_LOOKS = [look for look in LOOKS if not live.absent(look)]     # borrowed shaders can be missing
+SCENES = ["Live", "Stage"] + [look["id"] for look in LOOKS]
 
 
 class Project(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.root, cls.notes = build.build(LOOKS, (1280, 720))
+        cls.root, cls.notes = live.project((1280, 720))
 
     def test_no_errors_and_one_scene_per_look(self):
         self.assertEqual([msg for level, msg in m.check(self.root) if level == "error"], [])
-        self.assertEqual([s.get("name") for s in m.scenes(self.root)], ["Show", "Stage"] + [x["id"] for x in LOOKS])
-        self.assertEqual(len({x["id"] for x in LOOKS}), len(LOOKS))
-        self.assertEqual(self.notes, build.stand_ins(LOOKS)[1])
+        self.assertEqual([s.get("name") for s in m.scenes(self.root)], SCENES)
+        self.assertEqual(len(set(SCENES)), len(SCENES))
+        self.assertEqual(self.notes, live.stand_ins(LOOKS)[1])
         self.assertFalse({s.get("name") for s in m.scenes(self.root)} & set(m.modules_v3()))
 
-    def test_every_design_address_is_linked(self):
+    def test_every_control_and_override_is_linked(self):
+        sources = {r["name"]: r["source"] for r in m.global_table(self.root)}
+        for name, source in live.midi_globals():
+            with self.subTest(name):
+                self.assertEqual(sources[name], "midi:MIDI:" + source)
         linked = {iv.get("featureString") for iv in self.root.iter("InputValue")}
-        names = "alive beat bpm deckA deckB xfade mode tension drop paramA paramB variantA variantB " \
-                "mainR mainG mainB accentR accentG accentB dim black words wordMode " \
-                "main2R main2G main2B accent2R accent2G accent2B bgR bgG bgB spread shade pastel"
-        self.assertEqual({"/vj/" + n for n in names.split()} - linked, set())
-        self.assertEqual([(s["port"], s["message"]) for s in m.osc_senders(self.root)],
-                         [("8001", "/vj/fps"), ("8001", "/vj/level")])
+        wanted = {"/live/alive"} | {live.address_of(name) for name in live.OVERRIDES}
+        self.assertEqual(wanted - linked, set())
 
     def test_inputs_outputs_size(self):
         info = m.summary(self.root)
         self.assertEqual(info["audio_inputs"], ["BlackHole 2ch"])
         self.assertEqual(info["syphon"]["size"], "1280x720")
         self.assertEqual(info["osc_in_ports"], ["8000"])
-        sources = {r["name"]: r["source"] for r in m.global_table(self.root)}
-        self.assertEqual(sources["MidiMaster"], "midi:MIDI:Control Change:62")
-        self.assertEqual(sources["MidiBlack"], "midi:MIDI:Note Velocity:7")
 
     def test_sound_inputs_read_the_live_source(self):
-        live = next(x for x in self.root.iter("Layer") if x.get("name") == "Source 0").get("id")
+        source = next(x for x in self.root.iter("Layer") if x.get("name") == "Source 0").get("id")
         nodes = [{v.get("name"): v.get("value") for v in n.iter("InputValue")} for n in self.root.iter("Node")]
         heard = [n for n in nodes if "InputWave" in n or "InputFFT" in n]
-        own = [x for x in HERE_LOOKS if '"inputWave"' in build.read_isf(build.steps(x["generator"])[0][1] or os.devnull)]
+        own = [x for x in HERE_LOOKS if '"inputWave"' in live.read_isf(live.steps(x["generator"])[0][1] or os.devnull)]
         self.assertEqual(len(heard), len(own))
-        self.assertGreaterEqual(len(own), 12)
+        self.assertTrue(own)
         for values in heard:
-            self.assertEqual((values["InputWave"], values["InputFFT"], float(values["Overwrite"])), (live, live, 0.0))
+            self.assertEqual((values["InputWave"], values["InputFFT"], float(values["Overwrite"])), (source, source, 0.0))
 
     def test_a_borrowed_shader_is_inked_and_mapped(self):
         for look in [x for x in HERE_LOOKS if "map" in x]:
             with self.subTest(look["id"]):
-                chain, notes = build.look_steps(look, 7)
+                chain, notes = live.look_steps(look, 7)
                 self.assertEqual((notes, chain[1][0]), ([], "F_Ink"))
                 links = [v for v in chain[0][2].values() if isinstance(v, tuple)]
                 self.assertEqual(len(links), len(look["map"]))
 
     def test_missing_file_gets_a_placeholder(self):
-        chain, notes = build.look_steps({"id": "x", "generator": "shaders/G_none.fs", "mask": "shaders/M_none.fs"})
+        chain, notes = live.look_steps({"id": "x", "generator": "shaders/G_none.fs", "mask": "shaders/M_none.fs"})
         self.assertEqual([name for name, _, _ in chain], ["Solid Color"])
         self.assertEqual(len(notes), 2)
-        with mock.patch.object(build, "SHADER_ROOT", "/nowhere"):
-            root, notes = build.build(LOOKS, (1280, 720))
-            gone = [look["id"] for look in LOOKS if build.absent(look)]
-        self.assertEqual([s.get("name") for s in m.scenes(root)], ["Show", "Stage"] + [x["id"] for x in LOOKS])
+        with mock.patch.object(live, "SHADER_ROOT", "/nowhere"):
+            root, notes = live.project((1280, 720))
+            gone = [look["id"] for look in LOOKS if live.absent(look)]
+        self.assertEqual([s.get("name") for s in m.scenes(root)], SCENES)
         self.assertEqual((len(notes), "VJ_SHADER_ROOT" in notes[0]), (1, True))
         self.assertTrue(gone and all(name in notes[0] for name in gone))
         self.assertEqual([msg for level, msg in m.check(root) if level == "error"], [])

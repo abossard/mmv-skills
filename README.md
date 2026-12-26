@@ -1,6 +1,6 @@
 # MMV skills (Magic Music Visuals)
 
-Claude Code skills that generate, edit and verify Magic Music Visuals scenes (`.magic`), and a complete live [VJ show](#vj-show) made with them. Built on 2026-11-04 against MagicBeta 3.0b6 on macOS arm64.
+Claude Code skills that generate, edit and verify Magic Music Visuals scenes (`.magic`), and a live [VJ show](#vj-show) made with them. Built on 2026-11-04 against MagicBeta 3.0b6 on macOS arm64.
 
 ## Skills
 
@@ -19,45 +19,15 @@ Claude Code skills that generate, edit and verify Magic Music Visuals scenes (`.
 
 ## VJ show
 
-[vj-show](vj-show) is a live show for Magic. An Akai MIDI Mix controls it inside Magic: 32 looks, 8 colours, 8 effect strips and a chaos knob. Nothing changes by itself, and no helper program runs. See [LIVE.md](vj-show/LIVE.md).
+[vj-show](vj-show) is a live show for Magic. An Akai MIDI Mix controls it inside Magic: 32 looks, 8 colours, 8 effect strips and a chaos knob. Nothing changes by itself, and no helper program runs. An optional companion shows typed text, changes looks by itself and lights the lamps of the MIDI Mix.
 
 ```bash
 vj-show/show            # builds, opens Magic
 ```
 
-You need a Mac, Magic, an Akai MIDI Mix and a Multi-Output Device in Audio MIDI Setup that sends the sound to your speakers and to BlackHole 2ch.
+You need a Mac, Magic, an Akai MIDI Mix and a Multi-Output Device in Audio MIDI Setup that sends the sound to your speakers and to BlackHole 2ch. Controls, companion and checks: [LIVE.md](vj-show/LIVE.md).
 
-### The older automatic show
-
-A helper program, the director, follows beats and song parts and chooses the looks: `vj-show/build.py --open`, then `.venv/bin/python vj-show/director.py run`. The tables below are about this show.
-
-| Read | For |
-|---|---|
-| [Manual](vj-show/MANUAL.md), [with pictures](https://abossard.github.io/mmv-skills/vj-show/) | start, options, controls, emergency |
-| [DESIGN.md](vj-show/DESIGN.md) | parts, rules and decisions |
-| [verification.md](vj-show/docs/verification.md), [verify-harness.md](vj-show/docs/verify-harness.md) | the 14 gates and how to run them |
-| [words.md](vj-show/docs/words.md) | the words in the picture |
-
-`python3 vj-show/verify.py` tests the show in the real Magic. A gate passes or fails only by its target. Measured on one MacBook Pro M1 Max on 2026-12-26, with other work in operation:
-
-| Gate | Target | Measured |
-|---|---|---|
-| Every look renders | 64 looks | pass |
-| Every look reacts to the sound | more than chance, more than without sound | **fail**: 61 of 64 looks |
-| Frame rate at 1920x1080, 64 looks and 3 transitions | at least 57 frames per second | lowest 116.7 |
-| Soft changes | no jump | pass, 3 pairs of looks |
-| Cut on a known drop of a real song | at most 100 ms after the downbeat | 23 ms |
-| Flash safety | no failure in the EA IRIS analysis | pass |
-| The director stops | the look holds, no cut | pass |
-| A song heard once is found again | position error under 0.5 s | 0.02 s |
-| The manual matches the show | no difference | pass |
-| Light follows a hit in the sound | at most 45 ms | 42 ms (39 to 45), without display and speakers |
-
-The words: in a replay through the director with 23 English songs that the word rules never saw, 99.5 % of the words on screen were right, 13 words a minute, and no word showed on 6 instrumentals. They come about 6 s after the voice, which misses the delay goal. A shown line can join words of two sung lines. Only English words show.
-
-Not proven yet: the real MIDI Mix, drops found in live music, and the show in the hands of a new operator.
-
-13 looks use borrowed shaders that are not in this repository. The show skips them when they are missing. 8 looks have a non-commercial licence: see `licence` in [looks.json](vj-show/looks.json).
+13 looks of `looks.json` use borrowed shaders that are not in this repository. The show shows another look in their place when they are missing. 8 looks have a non-commercial licence: see `licence` in [looks.json](vj-show/looks.json).
 
 ## Install
 

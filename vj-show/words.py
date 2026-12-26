@@ -1,20 +1,16 @@
 #!/usr/bin/env python3
-"""Sung words as light: (text, role, size) -> text image, and the Syphon stream 'VJ Words' that carries it.
+"""Text as light: (text, role, size) -> text image, and the Syphon stream 'VJ Words' that carries it.
 
     screen = Screen()                                   # opens the Syphon server 'VJ Words'
     screen.say(text, role, hold_seconds, loud, bpm)     # role: hero, line or texture; loud 0..1
-    level, mode = screen.tick(beat)                     # call often; send /vj/words = fader * level, /vj/wordMode = mode
+    level, mode = screen.tick(beat)                     # call often; send /live/words and /live/wordMode
 
 The image is not a picture of the words. W_words reads it as data:
     red    the letters (coverage x opacity)
     green  a soft field around the letters, for glow and for dimming the look near them
     blue   when each letter, word or row appears, 0 first .. 1 last; the bottom left corner holds the strength
-All layout and style numbers are in words.json, key "typography". See docs/words.md.
-
-CLI: words.py TEXT [--role R] [--loud X] [--mode M] [--size WxH] -o FILE.png     render one image
-     words.py --play [--bpm N] [--seconds N] PHRASE...                          loop phrases into Syphon
+All layout and style numbers are in words.json, key "typography".
 """
-import argparse
 import itertools
 import json
 import math
@@ -327,56 +323,3 @@ class Screen:
     def close(self):
         self.worker.shutdown(wait=False, cancel_futures=True)
         self.sender.close()
-
-
-# ---- command line -------------------------------------------------------------
-
-def _play(phrases, role, loud, bpm, seconds, size, port):
-    """Loop phrases into Syphon, and send level and mode to Magic when --port is given."""
-    screen = Screen(size)
-    sock = None
-    if port:
-        import socket
-        import director
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    started, spoken = time.monotonic(), 0
-    try:
-        while not seconds or time.monotonic() - started < seconds:
-            beat = (time.monotonic() - started) * bpm / 60
-            if beat >= spoken * 12:
-                screen.say(phrases[spoken % len(phrases)], role, 6 * 60 / bpm, loud, bpm)
-                spoken += 1
-            level, mode = screen.tick(beat)
-            if sock:
-                alive = int(beat)                  # Magic drops the words when this count stands still
-                for address, value in (("/vj/words", level), ("/vj/wordMode", mode), ("/vj/alive", alive)):
-                    sock.sendto(director.osc(address, value), ("127.0.0.1", port))
-            time.sleep(1 / 60)
-    finally:
-        screen.close()
-
-
-def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("text", nargs="+")
-    ap.add_argument("--role", default="hero", choices=("hero", "line", "texture"))
-    ap.add_argument("--loud", type=float, default=1.0)
-    ap.add_argument("--mode", default="fill", choices=MODES)
-    ap.add_argument("--size", default="1920x1080")
-    ap.add_argument("-o", "--out")
-    ap.add_argument("--play", action="store_true")
-    ap.add_argument("--bpm", type=float, default=120.0)
-    ap.add_argument("--seconds", type=float, default=0.0)
-    ap.add_argument("--port", type=int, default=0, help="with --play and no director: send level and mode by OSC, Magic: 8000")
-    a = ap.parse_args(argv)
-    size = tuple(int(v) for v in a.size.split("x"))
-    if a.play:
-        _play(a.text, a.role, a.loud, a.bpm, a.seconds, size, a.port)
-    elif a.out:
-        Image.fromarray(render(" ".join(a.text), a.role, size, a.loud, MODES.index(a.mode))).save(a.out)
-    else:
-        ap.error("give -o FILE.png or --play")
-
-
-if __name__ == "__main__":
-    main()

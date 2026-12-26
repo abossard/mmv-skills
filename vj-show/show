@@ -3,8 +3,6 @@
 # everything inside Magic, nothing else runs. Needs only the python3 of macOS. See LIVE.md.
 #
 #   vj-show/show [--size WxH] [--midi DEVICE] [--midi-channel N]
-#
-# The older automatic show with the director: vj-show/build.py --open, then .venv/bin/python vj-show/director.py run
 set -euo pipefail
 
 SHOW="$(cd "$(dirname "$0")" && pwd)"
